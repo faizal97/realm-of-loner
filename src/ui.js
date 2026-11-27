@@ -229,10 +229,15 @@
   // hides, turns red if a debuff had to fold, and opens the full list (#79)
   function paintAuras(box, list, max) {
     if (!box) return;
+    // runs every frame: an empty row that is still empty does nothing, and sizes are read once, not per frame (a size read
+    // after a DOM write forces a layout; this was 10% of the CPU standing idle in town)
+    if (!list.length && !box.firstChild) { box._list = list; box._all = list; box.dataset.k = ''; return; }
     // a chip's width where it sits (14 px in the header, 13 in party rows, 20 elsewhere): an empty row measures a probe chip
-    let cw = box.firstElementChild && box.firstElementChild.offsetWidth;
-    if (!cw) { const p = h('span', { class: 'au' }, h('img')); box.append(p); cw = p.offsetWidth || 20; p.remove(); }
-    const all = list, fit = Math.min(max || 10, box.clientWidth ? Math.max(1, Math.floor((box.clientWidth + 3) / (cw + 3))) : all.length);
+    let cw = box._cw;
+    if (!cw) { cw = box.firstElementChild && box.firstElementChild.offsetWidth; if (!cw) { const p = h('span', { class: 'au' }, h('img')); box.append(p); cw = p.offsetWidth; p.remove(); } if (cw) box._cw = cw; else cw = 20; }
+    const now = performance.now(); if (box._w == null || now - box._wt > 1000) { box._w = box.clientWidth; box._wt = now; } /* rows are rebuilt by renderAll, so no observer that would outlive them */
+    const bw = box._w;
+    const all = list, fit = Math.min(max || 10, bw ? Math.max(1, Math.floor((bw + 3) / (cw + 3))) : all.length);
     const more = all.length > fit ? all.length - (fit - 1) : 0;
     list = more ? all.slice(0, fit - 1) : all;
     const lostDebuff = more > 0 && all.slice(fit - 1).some((a) => a.debuff);
@@ -247,7 +252,7 @@
       if (more) box.append(h('span', { class: 'au more' + (lostDebuff ? ' lost' : ''), 'aria-label': `${more} more${lostDebuff ? ', a debuff among them' : ''}: tap for the full list`, onclick: (e) => { e.stopPropagation(); auraListDialog(box); } }, h('i', null, '+' + more), h('b', null, '')));
     }
     box._list = list; box._all = all;
-    list.forEach((a, i) => { const c = box.children[i]; if (!c) return; c.lastChild.textContent = fmtLeft(a.left); c.classList.toggle('soon', a.left < 3); });
+    list.forEach((a, i) => { const c = box.children[i]; if (!c) return; const t = fmtLeft(a.left); if (c.lastChild.textContent !== t) c.lastChild.textContent = t; if (c.classList.contains('soon') !== a.left < 3) c.classList.toggle('soon', a.left < 3); });
   }
   const auraFrom = (a) => { const src = a.raw && a.raw.src != null && G.fight && G.fight.units[a.raw.src]; return src ? `from ${src.kind === 'player' ? 'you' : src.name}` : ''; };
   function auraListDialog(box) {
@@ -365,7 +370,13 @@
     const item = (k, label, icon, fn) => h('button', { class: 'row nav' + (dot(k) ? ' dotted' : ''), onclick: go(fn) }, h('div', { class: 't' }, h('b', null, label)), h('div', { class: 'r' }, k === 'bags' ? bagBadgeEl(true) : null, dot(k) ? h('span', { class: 'tab-dot' }) : null, h('span', { class: 'nav-arr' }, '›')));
     showDialog([h('h3', null, 'Menu'), h('div', { class: 'list' }, item('bags', 'Bags', 'coin', openBags), item('hero', 'Hero', 'sword', () => openHero()), item('quests', 'Quests', 'chest_box', openQuests), item('social', 'Social', 'bread', () => openSocial('group')))], true);
   }
+  // Game events (change, runUpdate, a fight starting or ending…) ask for renderSoon: one draw on the next animation frame
+  // however many events came first (a pull's end fires several, and each draw costs ~10 ms on a phone). A tap still
+  // calls renderAll and draws at once, which also drops a draw already queued. A hidden tab draws nothing until it shows.
+  let renderQueued = 0;
+  function renderSoon() { if (!renderQueued) renderQueued = requestAnimationFrame(() => { renderQueued = 0; renderAll(); }); }
   function renderAll() {
+    if (renderQueued) { cancelAnimationFrame(renderQueued); renderQueued = 0; }
     if (!G.S) return;
     applyRunMode();
     renderFrames(); mailDot(); renderScene(); renderPanel(); renderBar(); renderChat(); renderNavDots(); renderRolls();
@@ -541,11 +552,11 @@
     // the background pans a little with the camera (a far wall moves less), so a camera move reads as one
     const bg = els.scene && els.scene.querySelector('img.bg');
     if (bg) { const m = 0.05 * W; bg.classList.add('cam'); bg.style.translate = `${Math.max(-m, Math.min(m, cam.shift * 0.5)).toFixed(1)}px 0`; }
-    return { dx, pull };
+    return { dx, pull, W, H: (els.scene && els.scene.clientHeight) || 220 }; /* the scene's size, read here once: placeSprite runs between writes */
   }
   function placeSprite(C, u, el, cam) {
     if (!u.pos || !u.pos0) return;
-    const W = els.scene.clientWidth || 360, H = els.scene.clientHeight || 220, t = C.t;
+    const W = cam.W || els.scene.clientWidth || 360, H = cam.H || els.scene.clientHeight || 220, t = C.t;
     const dx = cam.dx[u.uid] != null ? cam.dx[u.uid] : (u.side === 'ally' ? cam.pull : -cam.pull), dy = u.pos.y - u.pos0.y, lift = (u.pos.z || 0) * M_MAX * W * 0.7, depth = dy * H * 0.035;
     const up = el._head != null ? Math.min(depth + lift, el._head) : depth + lift; // never up into the strip (#83)
     el.style.translate = `${dx.toFixed(1)}px ${(-up).toFixed(1)}px`;
@@ -2197,6 +2208,8 @@
   function frame() {
     const S = G.S; if (!S || !els.pHp) return;
     const P = S.player;
+    // read the sprites' layout before this frame writes anything: a read after a write forces a second layout every frame
+    const scale0 = G.fight && G.pUnit ? sceneScale(G.fight) : null;
     const sp = document.getElementById('speed'); if (sp && sp.hidden === speedFight()) sp.hidden = !speedFight();
     moneyTick(S);
     // Deserter counts down on an open sheet (#280): when its minute changes, or it ends, the sheet draws again, so the
@@ -2239,7 +2252,7 @@
         if (els.tCp.dataset.n != n) { els.tCp.dataset.n = n; els.tCp.innerHTML = n < 0 ? '' : [0, 1, 2, 3, 4].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); }
       }
       // nameplates & sprites (distance: one scale for the whole scene, eased out when fighters spread wide)
-      const scale = sceneScale(C);
+      const scale = scale0 != null ? scale0 : sceneScale(C);
       for (const uid in ui.spriteEls) {
         const u = C.units[uid]; if (!u) continue;
         const el = ui.spriteEls[uid];
@@ -6592,7 +6605,7 @@
   let bound = false;
   function bind() {
     if (bound) return; bound = true;
-    G.on('change', renderAll);
+    G.on('change', renderSoon);
     // a Legend's cameo: their name across the scene and a short sound, without stopping the game
     // (after a dungeon's first-entry intro, if one plays, so the banner is not hidden under it)
     // The very first cameo of each Legend plays a short scene first (once, skippable).
@@ -6611,8 +6624,8 @@
     });
     G.on('change', () => { if (G.S && window.FRIENDS && FRIENDS.on()) FRIENDS.touch(G.S.id); });
     G.on('arrive', () => { if (G.S && window.FRIENDS && FRIENDS.on()) FRIENDS.touch(G.S.id); }); // a new place is news for friends
-    G.on('arrive', (d) => { closeSheet(); renderAll(); if (d.first) banner(D.PLACES[d.place].name, D.PLACES[d.place].zone !== D.PLACES[d.place].name ? D.PLACES[d.place].zone : ''); });
-    G.on('fightStart', () => { renderAll(); tip('fight'); });
+    G.on('arrive', (d) => { closeSheet(); renderSoon(); if (d.first) banner(D.PLACES[d.place].name, D.PLACES[d.place].zone !== D.PLACES[d.place].name ? D.PLACES[d.place].zone : ''); });
+    G.on('fightStart', () => { renderSoon(); tip('fight'); });
     G.on('questAccept', () => tip('quest'));
     G.on('questReady', () => tip('questReady'));
     G.on('roll', () => tip('roll'));
@@ -6622,8 +6635,8 @@
     G.on('levelup', (d) => { const l = d.learned || [], ks = [['marching_song', 'second'], ['play_drum', 'drum'], ['play_horn', 'horn']].filter(([a]) => l.includes(a)).map(([, k]) => k).concat(d.level === D.TALENT_START ? ['talents'] : []); ks.forEach((k, i) => whenCalm(() => setTimeout(() => bardCard(k), i * 15000))); }); // the Bard's teaching cards (#256)
     G.on('levelup', (d) => { if (d.level === 2) tip('level'); if (d.level === G.firstDungeonLvl()) tip('dungeon'); if (d.level === D.TALENT_START) tip('talents'); if (d.level === D.LEVEL_CAP) tip('cap'); });
     G.on('chat', () => { if (G.S && G.S.chat.some((m) => m.act && m.act.state === 'open' && !m.act.accepted)) tip('request'); });
-    G.on('fightEnd', (d) => { fightEndAt = performance.now(); if (ui.singing) { ui.singing = false; if (window.SND && SND.songOut) SND.songOut(); } renderAll(); if (d.result === 'lose' && !G.S.run) banner('You died'); });
-    G.on('runUpdate', renderAll);
+    G.on('fightEnd', (d) => { fightEndAt = performance.now(); if (ui.singing) { ui.singing = false; if (window.SND && SND.songOut) SND.songOut(); } renderSoon(); if (d.result === 'lose' && !G.S.run) banner('You died'); });
+    G.on('runUpdate', renderSoon);
     G.on('runTick', () => {});
     // a chapter that waits on a quest (x1 waits for Veshmira) plays as soon as that quest is turned in
     G.on('questDone', (d) => { const ch = d && d.qid && window.CS && CS.CHAPTERS.find((c) => c.after && c.after.includes(d.qid) && c.shots && G.S.player.level >= c.level && !CS.unlocked().has(c.id)); if (ch) ui.pendingChapter = ch.id; });
@@ -6631,7 +6644,7 @@
     const questScene = (qid, on) => { const ch = qid && window.CS && CS.CHAPTERS.find((c) => c.scene && [].concat(c.quest).includes(qid) && (c.on || 'done') === on && c.shots && !CS.unlocked().has(c.id)); if (ch) ui.pendingChapter = ch.id; };
     G.on('questAccept', (d) => questScene(d && d.qid, 'accept'));
     G.on('questDone', (d) => questScene(d && d.qid, 'done'));
-    G.on('levelup', (d) => { const ch = window.CS && CS.CHAPTERS.find((c) => c.level === d.level && c.shots && c.id !== 'intro' && (!c.scene || c.beat) && (!c.faction || c.faction === G.myFaction()) && !CS.unlocked().has(c.id) && chapterReady(c)); if (ch) ui.pendingChapter = ch.id; renderAll(); banner('Level ' + d.level, d.learned.length ? 'New: ' + d.learned.map((a) => D.ABILITIES[a].name).join(', ') : D.CLASSES[G.S.player.cls].resource === 'mana' ? 'Health and mana restored' : 'Health restored'); }); // no mana to a Warrior (#492)
+    G.on('levelup', (d) => { const ch = window.CS && CS.CHAPTERS.find((c) => c.level === d.level && c.shots && c.id !== 'intro' && (!c.scene || c.beat) && (!c.faction || c.faction === G.myFaction()) && !CS.unlocked().has(c.id) && chapterReady(c)); if (ch) ui.pendingChapter = ch.id; renderSoon(); banner('Level ' + d.level, d.learned.length ? 'New: ' + d.learned.map((a) => D.ABILITIES[a].name).join(', ') : D.CLASSES[G.S.player.cls].resource === 'mana' ? 'Health and mana restored' : 'Health restored'); }); // no mana to a Warrior (#492)
     G.on('combat', onCombat);
     G.on('instanceEnter', (d) => {
       if (d.act && (D.ACTIVITIES[d.act] || {}).event) lwIntro(d.act); // a festival run's first-entry story
