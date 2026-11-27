@@ -42,10 +42,10 @@ test('steps tick from real progress; a tip is not counted', () => {
   assert.deepStrictEqual(G.weekProgress([{ steps }]), { n: 3, of: 4 });
 });
 
-test("this week's real banners are valid and on for the patch week", () => {
+test("this week's real banners are valid and on all week", () => {
   character(30);
-  const on = ids('2026-11-10');
-  for (const id of ['prepatch_teaser', 'living_realm', 'faire_soon']) assert.ok(on.includes(id), id);
+  assert.deepStrictEqual(ids('2026-11-28'), ['featured_dungeons_2026_11_28', 'faire_soon_2026_11_28']);
+  assert.deepStrictEqual(ids('2026-12-04'), ids('2026-11-28'), 'the whole week');
   for (const b of D.WEEK) for (const st of b.steps) if (st.check) assert.ok(G.WEEK_CHECKS[st.check[0]], st.check[0]);
 });
 
@@ -56,13 +56,13 @@ test('featured dungeons: one per level band, the same all week, a new set on Sat
   assert.notDeepStrictEqual(wk('2026-11-13'), wk('2026-11-14'), 'Saturday: a new set');
   assert.strictEqual(wk('2026-11-09').length, G.FD_BANDS.length + 1);
   for (const k of wk('2026-11-09')) assert.ok(!D.DUNGEONS[D.ACTIVITIES[k].dungeon].raid);
-  assert.ok(G.featuredDungeonsOn(at('2026-11-10'))); assert.ok(G.featuredDungeonsOn(at('2026-11-20'))); assert.ok(!G.featuredDungeonsOn(at('2026-11-25')), 'no banner, no bonus');
-  const mine = G.featuredDungeonFor(30, at('2026-11-10')), A = D.ACTIVITIES[mine];
+  assert.ok(G.featuredDungeonsOn(at('2026-11-28'))); assert.ok(G.featuredDungeonsOn(at('2026-12-04'))); assert.ok(!G.featuredDungeonsOn(at('2026-12-05')), 'no banner, no bonus');
+  const mine = G.featuredDungeonFor(30, at('2026-11-30')), A = D.ACTIVITIES[mine];
   assert.ok(A.minLvl >= 22 && A.minLvl < 33, 'level 30 gets the 22–32 band');
 });
 
 test('a featured dungeon pays ×1.5 for speed and no wipes, and a bonus on the first clear of the week only', () => {
-  const realNow = Date.now; Date.now = () => at('2026-11-10').getTime();
+  const realNow = Date.now; Date.now = () => at('2026-11-30').getTime();
   try {
     const { S, P } = character(30); const act = G.featuredDungeonFor(30);
     assert.ok(act && G.isFeaturedDungeon(act));
@@ -98,13 +98,6 @@ test('the boards: only the steps this character can do, each ticking from what t
   assert.strictEqual(G.weekStepDone({ check: ['bounty_week'] }), true);
 });
 
-test('the week of 14 November has the pre-patch, a new featured set with its bonus, the Account bank, Season\'s Finest (#593) and The Faire (#543)', () => {
-  character(30);
-  assert.deepStrictEqual(ids('2026-11-14'), ['prepatch_2026_11_14', 'featured_dungeons_2026_11_14', 'account_bank', 'seasons_finest_2026_11_14', 'faire_soon_2026_11_14']);
-  assert.deepStrictEqual(ids('2026-11-20'), ids('2026-11-14'), 'the whole week');
-  for (const b of D.WEEK) for (const st of b.steps) if (st.check) assert.ok(G.WEEK_CHECKS[st.check[0]], `${b.id}: no check '${st.check[0]}'`);
-});
-
 test("the pre-patch steps tick from the character's own progress (#543)", () => {
   const C = G.WEEK_CHECKS;
   character(30);
@@ -114,12 +107,4 @@ test("the pre-patch steps tick from the character's own progress (#543)", () => 
   const a = D.ABILITIES[D.PREPATCH_ABILITIES[G.S.player.cls]]; G.S.player.done[a.learn] = 1; assert.strictEqual(C.prepatch_ability(), true);
   G.S.player.done.pp_h_crown = 1; assert.strictEqual(C.prepatch_campaign(), true);
   assert.strictEqual(C.mat_bag(), false); G.S.player.bagsEq = [{ bag: 12, matBag: true }]; assert.strictEqual(C.mat_bag(), true);
-});
-
-test('on 13 November, the day v10.19.0 went live, the pre-patch and the Account bank show as on, not as coming', () => {
-  character(30);
-  const on = ids('2026-11-13');
-  for (const id of ['prepatch_2026_11_14', 'account_bank', 'seasons_finest_2026_11_14']) assert.ok(on.includes(id), id);
-  assert.ok(!on.includes('prepatch_teaser'), 'the teaser says it arrives tomorrow');
-  assert.ok(on.includes('featured_dungeons_2026_11_09') && !on.includes('featured_dungeons_2026_11_14'), 'the featured set keeps its Saturday turn');
 });

@@ -375,7 +375,8 @@ def abank_banner(P, side):
     body += figure(P[side + '1'], 120, 406, 250) + figure(P[side + '2'], 842, 408, 250, flip=True)
     return frame(defs, body)
 
-BANNERS = {'notes_come_due': notes, 'living_realm': lambda P: realm(P, 'a'), 'living_realm_h': lambda P: realm(P, 'h'), 'faire': faire, 'account_bank': lambda P: abank_banner(P, 'a'), 'account_bank_h': lambda P: abank_banner(P, 'h'),
+# notes(), realm() and abank_banner() drew banners whose weeks are over; kept to draw them again if a feature returns
+BANNERS = {'faire': faire,
            'weekly_board': lambda P: weekly(P, 'a'), 'weekly_board_h': lambda P: weekly(P, 'h'), 'daily_board': lambda P: daily(P, 'a'), 'daily_board_h': lambda P: daily(P, 'h'),
            'featured_dungeons': lambda P: dungeons(P, 'a'), 'featured_dungeons_h': lambda P: dungeons(P, 'h'),
            **{'raid_' + r + x: (lambda r, sd: lambda P: raid(P, r, sd))(r, sd) for r in RAIDS for x, sd in (('', 'a'), ('_h', 'h'))}}
