@@ -1,7 +1,9 @@
 // Performance baseline: the built game (dist/index.html) in headless Chrome at phone size, on REAL time, with the CPU
 // slowed (default 4x, roughly a mid-range Android phone). Prints one table: load times, heap, frame times and long
 // tasks in town, in a fight and in a 5-player run, and the save's size and write time.
-//   node tools/perf.js [--cpu 4] [--secs 15] [--json out.json] [--runs 1]
+//   node tools/perf.js [--cpu 4] [--secs 15] [--json out.json] [--runs 1] [--profile <dir>]
+// --profile: a CPU profile of each scene (<dir>/<n>.cpuprofile, opens in Chrome DevTools) and its top functions by self
+// and total time, so a fix can be aimed before it is made.
 // Its own static server (PERF_PORT, default 8782; never 8765) and a throwaway Chrome profile: it never touches a
 // player's saves or another session's preview. Numbers move between runs; compare medians of --runs 3 or more.
 const { spawn } = require('child_process');
@@ -12,7 +14,7 @@ const DIST = process.env.PERF_DIST || path.join(ROOT, 'dist');
 const PORT = +process.env.PERF_PORT || 8782, CDP_PORT = +process.env.PERF_CDP || 9336;
 const CHROME = process.env.PERF_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const CPU = +arg('--cpu', 4), SECS = +arg('--secs', 15), RUNS = +arg('--runs', 1), JSON_OUT = arg('--json', null);
+const CPU = +arg('--cpu', 4), SECS = +arg('--secs', 15), RUNS = +arg('--runs', 1), JSON_OUT = arg('--json', null), PROFILE = arg('--profile', null);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json', '.woff2': 'font/woff2' };
 
@@ -59,15 +61,32 @@ async function launch(profile) {
 async function until(expr, ms = 120000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await js(expr)) return true; await sleep(100); } return false; }
 // close whatever the game opened on top (tips, what's new, a cutscene) so the scene underneath is what gets measured
 const CLEAR = `(() => { let n = 0; for (let i = 0; i < 6; i++) { const b = document.querySelector('.cs-skip') || [...document.querySelectorAll('.dialog button, .sheet button')].find((x) => /^(Close|OK|Got it|Skip|Later|Not now|Continue|Start new|No thanks)$/i.test(x.textContent.trim())); if (!b) break; b.click(); n++; } return n; })()`;
-async function heapMB() { const r = await send('Runtime.getHeapUsage'); return +(r.result.usedSize / 1048576).toFixed(1); }
+async function heapMB() { await send('HeapProfiler.collectGarbage'); const r = await send('Runtime.getHeapUsage'); return +(r.result.usedSize / 1048576).toFixed(1); }
 async function domNodes() { const r = await send('Performance.getMetrics'); const m = Object.fromEntries(r.result.metrics.map((x) => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners }; }
+// self and total ms per function from a CPU profile (total counts a function once per stack, so recursion isn't doubled)
+function topFns(prof, n = 12) {
+  const byId = new Map(prof.nodes.map((x) => [x.id, x])), parent = new Map(), dt = new Map();
+  for (const x of prof.nodes) for (const c of x.children || []) parent.set(c, x.id);
+  prof.samples.forEach((id, i) => dt.set(id, (dt.get(id) || 0) + (prof.timeDeltas[i] || 0) / 1000));
+  const self = {}, total = {}, key = (x) => `${x.callFrame.functionName || '(anonymous)'}:${x.callFrame.lineNumber + 1}`;
+  for (const [id, ms] of dt) {
+    const x = byId.get(id); self[key(x)] = (self[key(x)] || 0) + ms; const seen = new Set();
+    for (let y = id; y != null; y = parent.get(y)) { const k = key(byId.get(y)); if (!seen.has(k)) { seen.add(k); total[k] = (total[k] || 0) + ms; } }
+  }
+  const skip = /^\((root|program|idle|garbage collector)\)/, top = (o) => Object.entries(o).filter(([k]) => !skip.test(k)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]);
+  return { self: top(self), total: top(total), idleMs: Math.round(Object.entries(self).filter(([k]) => /^\(idle\)/.test(k)).reduce((a, [, v]) => a + v, 0)) };
+}
+let profN = 0;
 async function record(label, secs, during) {
+  if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); await send('Profiler.start'); }
   await js('(() => { const P = window.__perf; P.frames = []; P.long = []; P.live = 0; P.ticks = 0; P.muts = 0; P.rec = true; })()');
   const t0 = Date.now(); if (during) await during(); const rest = secs * 1000 - (Date.now() - t0); if (rest > 0) await sleep(rest);
   const r = await js('(() => { const P = window.__perf; P.rec = false; return { f: P.frames, l: P.long, live: P.ticks ? P.live / P.ticks : 0, muts: P.muts }; })()');
+  let prof = null;
+  if (PROFILE) { const p = (await send('Profiler.stop')).result.profile; fs.mkdirSync(PROFILE, { recursive: true }); fs.writeFileSync(path.join(PROFILE, `${++profN}.cpuprofile`), JSON.stringify(p)); prof = topFns(p); }
   const f = r.f.slice().sort((a, b) => a - b), q = (p) => f.length ? +f[Math.min(f.length - 1, Math.floor(p * f.length))].toFixed(1) : null;
   const total = r.f.reduce((a, b) => a + b, 0) || 1;
-  return { label, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()) };
+  return { label, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()), prof };
 }
 
 async function once() {
@@ -146,6 +165,11 @@ async function once() {
   for (let i = 0; i < all[0].scenes.length; i++) {
     const s = (k) => med(all.map((r) => r.scenes[i] && r.scenes[i][k]));
     console.log(`| ${all[0].scenes[i].label} | ${s('live')} | ${s('mutsPerSec')} | ${s('fps')} | ${s('p50')} | ${s('p95')} | ${s('p99')} | ${s('max')} | ${s('janky')} | ${s('longTasks')} (${s('longMs')}) | ${s('heapMB')} | ${s('nodes')} | ${s('listeners')} |`);
+  }
+  if (PROFILE) for (const sc of all[0].scenes) if (sc.prof) {
+    console.log(`\n${sc.label}: busiest functions, ms of ${SECS * 1000} (idle ${sc.prof.idleMs})`);
+    console.log('  total: ' + sc.prof.total.map(([k, v]) => `${k} ${v}`).join(' · '));
+    console.log('  self:  ' + sc.prof.self.map(([k, v]) => `${k} ${v}`).join(' · '));
   }
   if (all.some((r) => r.errors && r.errors.length)) console.log('\npage errors:', all.flatMap((r) => r.errors).slice(0, 5));
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(all, null, 1));
