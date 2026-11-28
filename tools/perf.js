@@ -60,7 +60,7 @@ async function launch(profile) {
 }
 async function until(expr, ms = 120000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await js(expr)) return true; await sleep(100); } return false; }
 // close whatever the game opened on top (tips, what's new, a cutscene) so the scene underneath is what gets measured
-const CLEAR = `(() => { let n = 0; for (let i = 0; i < 6; i++) { const b = document.querySelector('.cs-skip') || [...document.querySelectorAll('.dialog button, .sheet button')].find((x) => /^(Close|OK|Got it|Skip|Later|Not now|Continue|Start new|No thanks)$/i.test(x.textContent.trim())); if (!b) break; b.click(); n++; } return n; })()`;
+const CLEAR = `(() => { let n = 0; for (let i = 0; i < 6; i++) { const b = document.querySelector('.cs-skip') || [...document.querySelectorAll('.dialog button, .sheet button')].find((x) => /^(Close|OK|Got it|Skip|Later|Not now|Continue|Start new|No thanks)$/i.test(x.textContent.trim())); if (!b) break; b.click(); n++; } const x = document.querySelector('.sheet .x'); if (x) { x.click(); n++; } /* a sheet that opened by itself (This week) */ return n; })()`;
 async function heapMB() { await send('HeapProfiler.collectGarbage'); const r = await send('Runtime.getHeapUsage'); return +(r.result.usedSize / 1048576).toFixed(1); }
 async function domNodes() { const r = await send('Performance.getMetrics'); const m = Object.fromEntries(r.result.metrics.map((x) => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners }; }
 // self and total ms per function from a CPU profile (total counts a function once per stack, so recursion isn't doubled)
@@ -81,12 +81,12 @@ async function record(label, secs, during) {
   if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); await send('Profiler.start'); }
   await js('(() => { const P = window.__perf; P.frames = []; P.long = []; P.live = 0; P.ticks = 0; P.muts = 0; P.rec = true; })()');
   const t0 = Date.now(); if (during) await during(); const rest = secs * 1000 - (Date.now() - t0); if (rest > 0) await sleep(rest);
-  const r = await js('(() => { const P = window.__perf; P.rec = false; return { f: P.frames, l: P.long, live: P.ticks ? P.live / P.ticks : 0, muts: P.muts }; })()');
+  const r = await js('(() => { const P = window.__perf; P.rec = false; return { f: P.frames, l: P.long, live: P.ticks ? P.live / P.ticks : 0, muts: P.muts, sheet: (document.querySelector(".sheet") || {}).className || "" }; })()');
   let prof = null;
   if (PROFILE) { const p = (await send('Profiler.stop')).result.profile; fs.mkdirSync(PROFILE, { recursive: true }); fs.writeFileSync(path.join(PROFILE, `${++profN}.cpuprofile`), JSON.stringify(p)); prof = topFns(p); }
   const f = r.f.slice().sort((a, b) => a - b), q = (p) => f.length ? +f[Math.min(f.length - 1, Math.floor(p * f.length))].toFixed(1) : null;
   const total = r.f.reduce((a, b) => a + b, 0) || 1;
-  return { label, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()), prof };
+  return { label, sheet: r.sheet, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()), prof };
 }
 
 async function once() {
