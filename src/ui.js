@@ -231,7 +231,7 @@
     if (!box) return;
     // runs every frame: an empty row that is still empty does nothing, and sizes are read once, not per frame (a size read
     // after a DOM write forces a layout; this was 10% of the CPU standing idle in town)
-    if (!list.length && !box.firstChild) { box._list = list; box._all = list; box.dataset.k = ''; return; }
+    if (!list.length && !box.firstChild) { box._list = list; box._all = list; if (box.dataset.k) box.dataset.k = ''; return; }
     // a chip's width where it sits (14 px in the header, 13 in party rows, 20 elsewhere): an empty row measures a probe chip
     let cw = box._cw;
     if (!cw) { cw = box.firstElementChild && box.firstElementChild.offsetWidth; if (!cw) { const p = h('span', { class: 'au' }, h('img')); box.append(p); cw = p.offsetWidth; p.remove(); } if (cw) box._cw = cw; else cw = 20; }
@@ -556,7 +556,7 @@
     list.forEach((x, i) => { dx[x.uid] = xs[i] - x.o + cam.shift; });
     // the background pans a little with the camera (a far wall moves less), so a camera move reads as one
     const bg = els.scene && els.scene.querySelector('img.bg');
-    if (bg) { const m = 0.05 * W; bg.classList.add('cam'); bg.style.translate = `${Math.max(-m, Math.min(m, cam.shift * 0.5)).toFixed(1)}px 0`; }
+    if (bg) { const m = 0.05 * W; if (!bg.classList.contains('cam')) bg.classList.add('cam'); bg.style.translate = `${Math.max(-m, Math.min(m, cam.shift * 0.5)).toFixed(1)}px 0`; }
     return { dx, pull, W, H: H0 }; /* the scene's size, read here once: placeSprite runs between writes */
   }
   function placeSprite(C, u, el, cam) {
@@ -2156,13 +2156,14 @@
   }
 
   // ============================================================ per-frame updates
+  const setTxt = (el, t) => { t = String(t); if (el && el.textContent !== t) el.textContent = t; }; /* write only a change: an equal write is still a DOM change */
   function setBar(bar, v, max, text) {
     if (!bar) return;
     const i = bar.querySelector('i:last-of-type');
     const pct = max > 0 ? Math.max(0, Math.min(100, (v / max) * 100)) : 0;
     i.style.width = pct + '%';
     const b = bar.querySelector('b');
-    if (b) b.textContent = text != null ? text : `${Math.round(v)} / ${Math.round(max)}`;
+    if (b) { const t = text != null ? String(text) : `${Math.round(v)} / ${Math.round(max)}`; if (b.textContent !== t) b.textContent = t; } /* an unchanged write is still a DOM change, every frame */
   }
   // XP: a readable bar (xp / needed · percent), rested shown in blue, a tap for the details, and a floating +XP on gains
   const xpPct = (x, n) => { const p = x / n * 100; return p < 10 ? p.toFixed(1) : Math.floor(p); };
@@ -2277,34 +2278,34 @@
         if (u.dead && !el.classList.contains('dead')) el.classList.add('dead');
         placeSprite(C, u, el, scale);
       }
-      document.querySelectorAll('[data-clock]').forEach((d) => { if (G.S.run) d.textContent = G.fmtClock(G.runClock()); });
+      document.querySelectorAll('[data-clock]').forEach((d) => { if (G.S.run) setTxt(d, G.fmtClock(G.runClock())); });
       document.querySelectorAll('[data-mk]').forEach((d) => { const u = C.units[d.dataset.mk]; if (u) { setSym(d, MARK_SYM[u.mark] || '◎'); } });
-      document.querySelectorAll('[data-joins]').forEach((d) => { if (C.addAt) d.textContent = `joins in ${Math.max(1, Math.ceil(C.addAt.t - C.t))} s`; });
-      document.querySelectorAll('[data-hp]').forEach((d) => { const u = C.units[d.dataset.hp]; if (u) d.textContent = u.dead ? '' : Math.round((u.hp / u.maxHp) * 100) + '%'; });
+      document.querySelectorAll('[data-joins]').forEach((d) => { if (C.addAt) setTxt(d, `joins in ${Math.max(1, Math.ceil(C.addAt.t - C.t))} s`); });
+      document.querySelectorAll('[data-hp]').forEach((d) => { const u = C.units[d.dataset.hp]; if (u) setTxt(d, u.dead ? '' : Math.round((u.hp / u.maxHp) * 100) + '%'); });
       document.querySelectorAll('[data-pf]').forEach((d) => { const u = C.units[d.dataset.pf]; if (u) setBar(d, u.hp, u.maxHp, Math.round(u.hp)); });
       // cast bar
       const cast = G.pUnit.cast;
       if (cast) {
-        els.cast.hidden = false;
+        if (els.cast.hidden) els.cast.hidden = false;
         const ab = D.ABILITIES[cast.ab];
         const pct = Math.max(0, Math.min(1, (G.fightNow() - cast.start) / (cast.end - cast.start))); // every frame, not every 0.1 s step (#116)
         els.cast.classList.toggle('channel', !!cast.channel);
         els.cast.querySelector('i').style.width = (cast.channel ? (1 - pct) : pct) * 100 + '%';
-        els.cast.querySelector('b').textContent = ab.name;
-      } else els.cast.hidden = true;
+        setTxt(els.cast.querySelector('b'), ab.name);
+      } else if (!els.cast.hidden) els.cast.hidden = true;
     } else if (els.cast) {
       const c = P.casting;
       if (c) {
-        els.cast.hidden = false;
+        if (els.cast.hidden) els.cast.hidden = false;
         els.cast.querySelector('i').style.width = Math.min(100, ((now() - c.start) / (c.end - c.start)) * 100) + '%';
-        els.cast.querySelector('b').textContent = c.label;
+        setTxt(els.cast.querySelector('b'), c.label);
       } else if (P.eating || P.drinking) {
-        els.cast.hidden = false;
+        if (els.cast.hidden) els.cast.hidden = false;
         const e = P.eating || P.drinking;
         els.cast.classList.add('channel');
         els.cast.querySelector('i').style.width = Math.max(0, ((e.until - now()) / 18000) * 100) + '%';
-        els.cast.querySelector('b').textContent = P.eating && P.drinking ? 'Eating and drinking' : P.eating ? 'Eating' : 'Drinking';
-      } else els.cast.hidden = true;
+        setTxt(els.cast.querySelector('b'), P.eating && P.drinking ? 'Eating and drinking' : P.eating ? 'Eating' : 'Drinking');
+      } else if (!els.cast.hidden) els.cast.hidden = true;
       if (S.run) document.querySelectorAll('[data-pf]').forEach((d) => { d.style.opacity = '.9'; });
     }
     // party frames at rest
@@ -2316,7 +2317,7 @@
           const r = st.rows[i]; if (!r) return;
           setBar(row.querySelector('.bar.hp'), r.hp, r.maxHp, Math.round(r.hp));
           const mb = row.querySelector('[data-rest-mana]'); if (mb && r.maxMana) setBar(mb, r.mana, r.maxMana);
-          const mk = row.querySelector('[data-rest-mark]'); if (mk) mk.textContent = r.ready ? '✓' : '';
+          const mk = row.querySelector('[data-rest-mark]'); if (mk) setTxt(mk, r.ready ? '✓' : '');
         });
         const line = document.querySelector('[data-rest-line]'); if (line) fillRestLine(line);
         const rb = document.querySelector('[data-ready]');
@@ -2353,7 +2354,7 @@
         // a shine sweeps the button the moment a real cooldown (not the global one) ends
         if (left > 0) btn._cd = true; else if (btn._cd) { btn._cd = false; btn.classList.remove('ready'); void btn.offsetWidth; btn.classList.add('ready'); setTimeout(() => btn.classList.remove('ready'), 700); }
         btn.querySelector('.cd').style.setProperty('--p', p);
-        btn.querySelector('.cdt').textContent = left > 1.5 ? Math.ceil(left) : '';
+        setTxt(btn.querySelector('.cdt'), left > 1.5 ? Math.ceil(left) : '');
         btn.classList.toggle('nores', nores);
         btn.classList.toggle('on', on);
         const u2 = C && G.pUnit, lit = !!u2 && (E.lit(u2, id) || (u2.cp >= 5 && ((D.PROCS || {})[u2.cls] || []).some((pr) => pr.on.includes('cp5') && pr.lights.includes(id))));
@@ -2374,9 +2375,9 @@
     const tb = document.getElementById('travelbar');
     if (tb && P.travel) tb.querySelector('i').style.width = Math.min(100, ((now() - P.travel.start) / (P.travel.end - P.travel.start)) * 100) + '%';
     const gt = document.getElementById('ghost-t');
-    if (gt && P.ghostUntil) gt.textContent = `Running back to your body... ${Math.ceil((P.ghostUntil - now()) / 1000)}s`;
+    if (gt && P.ghostUntil) setTxt(gt, `Running back to your body... ${Math.ceil((P.ghostUntil - now()) / 1000)}s`);
     const qt = document.getElementById('q-time');
-    if (qt && S.queue) qt.textContent = S.queue.popped ? 'Group ready' : `Waiting ${fmtTime(now() - S.queue.since)} · as ${G.role() === 'tank' ? 'Tank' : G.role() === 'healer' ? 'Healer' : 'Damage'}`;
+    if (qt && S.queue) setTxt(qt, S.queue.popped ? 'Group ready' : `Waiting ${fmtTime(now() - S.queue.since)} · as ${G.role() === 'tank' ? 'Tank' : G.role() === 'healer' ? 'Healer' : 'Damage'}`);
     const qc = document.querySelector('[data-qchip="short"]'); if (qc && S.queue && qc.textContent !== queuedShort()) qc.textContent = queuedShort(); // (#173)
     const on = document.getElementById('online');
     if (on && !on.dataset.t || on && now() - on.dataset.t > 10000) { on.dataset.t = now(); on.textContent = `${B.onlineCount(S, new Date())} online`; }

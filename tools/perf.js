@@ -2,6 +2,7 @@
 // slowed (default 4x, roughly a mid-range Android phone). Prints one table: load times, heap, frame times and long
 // tasks in town, in a fight and in a 5-player run, and the save's size and write time.
 //   node tools/perf.js [--cpu 4] [--secs 15] [--json out.json] [--runs 1] [--profile <dir>]
+// --muts: each scene's DOM changes by element (type[attribute] tag#id.class), to find what writes when nothing changed.
 // --profile: a CPU profile of each scene (<dir>/<n>.cpuprofile, opens in Chrome DevTools) and its top functions by self
 // and total time, so a fix can be aimed before it is made.
 // Its own static server (PERF_PORT, default 8782; never 8765) and a throwaway Chrome profile: it never touches a
@@ -14,14 +15,16 @@ const DIST = process.env.PERF_DIST || path.join(ROOT, 'dist');
 const PORT = +process.env.PERF_PORT || 8782, CDP_PORT = +process.env.PERF_CDP || 9336;
 const CHROME = process.env.PERF_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const CPU = +arg('--cpu', 4), SECS = +arg('--secs', 15), RUNS = +arg('--runs', 1), JSON_OUT = arg('--json', null), PROFILE = arg('--profile', null);
+const CPU = +arg('--cpu', 4), SECS = +arg('--secs', 15), RUNS = +arg('--runs', 1), JSON_OUT = arg('--json', null), PROFILE = arg('--profile', null), MUTS = process.argv.includes('--muts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json', '.woff2': 'font/woff2' };
 
 // in the page before any game script: frame times from requestAnimationFrame, long tasks, and when a selector first shows
 const HOOK = `(() => {
   const P = window.__perf = { frames: [], long: [], marks: {}, watch: {}, rec: false, live: 0, ticks: 0, muts: 0 };
-  new MutationObserver((l) => { if (P.rec) P.muts += l.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  P.mby = {};
+  const who = (n) => { if (n.nodeType !== 1) n = n.parentNode; if (!n || !n.tagName) return '?'; return n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\\s+/).slice(0, 2).join('.') : ''); };
+  new MutationObserver((l) => { if (!P.rec) return; P.muts += l.length; for (const m of l) { const k = m.type[0] + (m.attributeName ? '[' + m.attributeName + ']' : '') + ' ' + who(m.target); P.mby[k] = (P.mby[k] || 0) + 1; } }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   let last = 0;
   const loop = (t) => { if (P.rec && last) { P.frames.push(t - last); P.ticks++; if (window.G && (G.fight || (G.S && G.S.run))) P.live++; } last = t;
     for (const [k, sel] of Object.entries(P.watch)) if (!P.marks[k] && document.querySelector(sel)) P.marks[k] = performance.now();
@@ -79,14 +82,14 @@ function topFns(prof, n = 12) {
 let profN = 0;
 async function record(label, secs, during) {
   if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); await send('Profiler.start'); }
-  await js('(() => { const P = window.__perf; P.frames = []; P.long = []; P.live = 0; P.ticks = 0; P.muts = 0; P.rec = true; })()');
+  await js('(() => { const P = window.__perf; P.frames = []; P.long = []; P.live = 0; P.ticks = 0; P.muts = 0; P.mby = {}; P.rec = true; })()');
   const t0 = Date.now(); if (during) await during(); const rest = secs * 1000 - (Date.now() - t0); if (rest > 0) await sleep(rest);
-  const r = await js('(() => { const P = window.__perf; P.rec = false; return { f: P.frames, l: P.long, live: P.ticks ? P.live / P.ticks : 0, muts: P.muts, sheet: (document.querySelector(".sheet") || {}).className || "" }; })()');
+  const r = await js('(() => { const P = window.__perf; P.rec = false; return { f: P.frames, l: P.long, live: P.ticks ? P.live / P.ticks : 0, muts: P.muts, mby: Object.entries(P.mby).sort((a, b) => b[1] - a[1]).slice(0, 12), sheet: (document.querySelector(".sheet") || {}).className || "" }; })()');
   let prof = null;
   if (PROFILE) { const p = (await send('Profiler.stop')).result.profile; fs.mkdirSync(PROFILE, { recursive: true }); fs.writeFileSync(path.join(PROFILE, `${++profN}.cpuprofile`), JSON.stringify(p)); prof = topFns(p); }
   const f = r.f.slice().sort((a, b) => a - b), q = (p) => f.length ? +f[Math.min(f.length - 1, Math.floor(p * f.length))].toFixed(1) : null;
   const total = r.f.reduce((a, b) => a + b, 0) || 1;
-  return { label, sheet: r.sheet, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()), prof };
+  return { label, sheet: r.sheet, live: Math.round(r.live * 100), mutsPerSec: Math.round(r.muts / secs), fps: +(r.f.length / (total / 1000)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), janky: r.f.filter((x) => x > 50).length, longTasks: r.l.length, longMs: Math.round(r.l.reduce((a, b) => a + b, 0)), heapMB: await heapMB(), ...(await domNodes()), prof, mby: r.mby };
 }
 
 async function once() {
@@ -171,6 +174,7 @@ async function once() {
     console.log('  total: ' + sc.prof.total.map(([k, v]) => `${k} ${v}`).join(' · '));
     console.log('  self:  ' + sc.prof.self.map(([k, v]) => `${k} ${v}`).join(' · '));
   }
+  if (MUTS) for (const sc of all[0].scenes) if (sc.mby) console.log(`\n${sc.label}: DOM changes by target, of ${SECS} s\n  ` + sc.mby.map(([k, v]) => `${k} ${v}`).join('\n  '));
   if (all.some((r) => r.errors && r.errors.length)) console.log('\npage errors:', all.flatMap((r) => r.errors).slice(0, 5));
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(all, null, 1));
   process.exit(0);
