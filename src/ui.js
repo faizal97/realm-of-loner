@@ -1134,12 +1134,21 @@
   }
   function renderPanel() {
     const S = G.S, P = S.player, p = els.panel;
+    // a fight out of a run: built aside and kept when it draws the same as last time (the units are the same objects all
+    // fight, so the old rows' taps still act on the right enemy). frame() paints health and buffs into the live rows, so
+    // the comparison is with the last build, and the party bars' health (also painted by frame()) is left out of it
+    if (!S.run && G.fight) {
+      const tmp = document.createElement('div'); fightPanel(tmp);
+      const key = tmp.innerHTML.replace(/(data-pf="[^"]*">)[\s\S]*?(<\/div>)/g, '$1$2');
+      if (p._fight === G.fight && p._fk === key && p.firstChild) return;
+      p._fight = G.fight; p._fk = key; p.replaceChildren(...tmp.childNodes); return;
+    }
+    p._fk = null;
     const scroll = p.scrollTop;
     p.innerHTML = '';
     if (S.run) { runPanel(p); p.scrollTop = scroll; return; }
     if (S.bg && !G.fight) { bgPanel(p); p.scrollTop = scroll; return; }
     if (S.brawl && !G.fight) { brawlPanel(p); p.scrollTop = scroll; return; }
-    if (G.fight) { fightPanel(p); return; }
     if (P.ghostUntil) { p.append(h('div', { class: 'sec-h' }, 'Spirit')); p.append(h('p', null, 'Your spirit is returning to your body. You will come back with half health.')); return; }
     if (P.travel) {
       p.append(h('div', { class: 'sec-h' }, 'On the road'), h('p', null, `Heading to ${D.PLACES[P.travel.to].name}.`),
@@ -1885,14 +1894,22 @@
     });
   }
   function renderBar() {
-    const bar = els.bar; bar.innerHTML = '';
-    els.abs = {};
+    const bar = els.bar;
     let slots = barSlots();
     // keep the usual button size: 7 per row (8 if it all fits on one), extra abilities wrap to a second row
     const cols = slots.length === 8 ? 8 : 7;
     // more than one row: a handle on the bar's top edge folds it to its first row to give the panel room; saved on this device
     const multi = slots.length > cols;
     let collapsed = false; try { collapsed = multi && localStorage.getItem('azsolo.barCollapsed') === '1'; } catch (e) { }
+    // everything the buttons draw: when none of it changed, the bar stays as it is. Rebuilt on every game event, a button
+    // under a finger was replaced between its pointerdown and its click, and frame() repainted every button
+    const bags = G.S.player.bags, cnt = (sl) => bags.filter((b) => b.item.slot === sl).reduce((a, b) => a + b.n, 0);
+    const key = [collapsed, keysShown(), slots.map((id, i) => id ? id + ':' + barIcon(id) + ':' + D.ABILITIES[barAb(id)].name + ':' + slotKey(i) : '-').join(',') /* null: an empty slot */,
+      slots.includes('eat') ? cnt('food') : '', slots.includes('drink') ? cnt('drink') : '', slots.includes('potion') ? potionCount() + potionName() : ''].join('|');
+    if (bar._k === key && bar.firstChild && els.abs) return;
+    bar._k = key;
+    bar.innerHTML = '';
+    els.abs = {};
     const hidden = collapsed ? slots.length - cols : 0;
     if (collapsed) slots = slots.slice(0, cols);
     if (els.abHandle) els.abHandle.remove();
