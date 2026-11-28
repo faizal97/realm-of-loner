@@ -6,9 +6,9 @@ const assert = require('node:assert');
 const fs = require('fs');
 const src = fs.readFileSync(require('path').join(__dirname, '../src/ui.js'), 'utf8');
 const at = src.indexOf('  const M_MAX = ');
-const fnAt = src.indexOf('  function sceneScale(');
+const fnAt = src.indexOf('  const sceneSize = '); /* sceneScale and the two helpers above it that cache the sizes it reads */
 const consts = src.slice(at, src.indexOf('\n', at)) + '\n' + src.slice(src.indexOf('  const CONTACT = '), src.indexOf('\n', src.indexOf('  const CONTACT = ')));
-const body = src.slice(fnAt, src.indexOf('\n  }\n', fnAt) + 4);
+const body = src.slice(fnAt, src.indexOf('\n  }\n', src.indexOf('  function sceneScale(')) + 4);
 
 function scene(allies, enemies, W = 360, w = 30) {
   const els = { scene: { clientWidth: W, querySelector: () => null } }, ui = { spriteEls: {} };

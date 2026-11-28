@@ -484,14 +484,15 @@
   const npcOn = (n) => !D.NPCS[n] || (!D.NPCS[n].event || G.eventLive(D.NPCS[n].event)) && (!D.NPCS[n].prepatch || D.PREPATCH.live) && (!D.NPCS[n].prepatchGate || G.prepatchOpen()); // festival people only while it is on; the pre-patch's until v11
   function npcSprites(sc, place) {
     if (!place || !(place.npcs || []).length) return;
-    const rank = (n) => { const mk = G.npcMarker(n); if (D.NPCS[n].legend || n === 'hooded_stranger') return -1; return mk === '?' ? 0 : mk === '!' ? 1 : /^(mentor|banker|auctioneer|crafts|stable)_/.test(n) ? 3 : 2; };
+    const marks = new Map(), mkOf = (n) => { if (!marks.has(n)) marks.set(n, G.npcMarker(n)); return marks.get(n); }; /* once per NPC, not per comparison in the sort */
+    const rank = (n) => { const mk = mkOf(n); if (D.NPCS[n].legend || n === 'hooded_stranger') return -1; return mk === '?' ? 0 : mk === '!' ? 1 : /^(mentor|banker|auctioneer|crafts|stable)_/.test(n) ? 3 : 2; };
     const list = place.npcs.filter((n) => D.NPCS[n] && npcOn(n)).slice().sort((a, b) => rank(a) - rank(b)).slice(0, place.safe ? 3 : 1);
     const slots = place.safe ? [{ r: 4, b: 6, w: 19 }, { r: 23, b: 13, w: 16 }, { r: 11, b: 27, w: 13 }] : [{ l: 46, b: 26, w: 14 }];
     // the tag over a townsperson: a long name shows its last word ("Shadow Hunter Zul'kesh" is Zul'kesh), and a quoted
     // nickname shows the name before it (Pell "Twice Over" is Pell, not Over")
     const sceneName = (nm) => { if (/ "/.test(nm)) return nm.split(' "')[0]; const w = nm.split(' '); return w.length > 2 ? w[w.length - 1] : nm; };
     list.forEach((n, i) => {
-      const N = D.NPCS[n], mk = G.npcMarker(n);
+      const N = D.NPCS[n], mk = mkOf(n);
       const src = n === 'hooded_stranger' && window.ART && ART.legend ? art('legend', 'lyveus_hooded') : (N.legend || N.art) && window.ART && ART.legend ? art('legend', N.legend || N.art) : art('hero', npcLooks(n, place));
       const tag = h('div', { class: 'np', style: { fontSize: '10px' } }, mk ? qmark(MK_KIND[mk], mk === '…' ? '' : 'qmk', G.npcMarkMain(n)) : null, h('span', { style: { color: '#ffd100' } }, sceneName(N.name)));
       // someone waiting for a quest you finished gets a gold outline and a glow at their feet
@@ -510,17 +511,21 @@
   // them face to face. Then the largest scale (up to M_MAX) at which everyone fits, and a shift that centres them. The
   // camera eases toward that (a hop or a dash is the fighter moving, not the whole scene jumping).
   const CONTACT = 0.03; // the gap left between the sides in contact, a share of the scene's width
+  // a sprite's layout box (absolute, left/right % and a CSS width; it moves only by translate) changes only with the
+  // scene's size, so it is measured once per sprite and size: reading it every frame forced a layout every frame
+  const sceneSize = () => { const sc = els.scene, t = performance.now(); if (!sc) return [360, 220]; if (!sc._sz || t - sc._szt > 1000) { sc._sz = [sc.clientWidth || 360, sc.clientHeight || 220]; sc._szt = t; } return sc._sz; };
+  const spriteBox = (el, W) => { const k = els.scene._sz ? els.scene._sz.join('x') : W; if (el._bw !== k) { el._bl = el.offsetLeft; el._bwd = el.offsetWidth; el._bw = k; } /* width and height: a sprite's width follows the scene's height (cqh) */ return el; };
   function sceneScale(C) {
-    const W = (els.scene && els.scene.clientWidth) || 360, pad = 4, gap = CONTACT * W, list = [];
+    const [W, H0] = sceneSize(), pad = 4, gap = CONTACT * W, list = [];
     let alR = -Infinity, enL = Infinity;
     for (const u of C.allies.concat(C.enemies)) {
-      const el = ui.spriteEls[u.uid]; if (!el) continue;
-      if (u.side === 'ally') alR = Math.max(alR, el.offsetLeft + el.offsetWidth); else enL = Math.min(enL, el.offsetLeft);
+      const el = ui.spriteEls[u.uid]; if (!el) continue; spriteBox(el, W);
+      if (u.side === 'ally') alR = Math.max(alR, el._bl + el._bwd); else enL = Math.min(enL, el._bl);
     }
     const pull = isFinite(alR) && isFinite(enL) ? Math.max(0, (enL - alR - gap) / 2) : 0;
     for (const u of C.allies.concat(C.enemies)) {
-      const el = ui.spriteEls[u.uid]; if (!el || !u.pos || !u.pos0) continue;
-      list.push({ uid: u.uid, ally: u.side === 'ally', ex: u.pos.x, dead: u.dead, o: el.offsetLeft, b: el.offsetLeft + (u.side === 'ally' ? pull : -pull), w: el.offsetWidth, d: (u.pos.x - u.pos0.x) * W });
+      const el = ui.spriteEls[u.uid]; if (!el || !u.pos || !u.pos0) continue; spriteBox(el, W);
+      list.push({ uid: u.uid, ally: u.side === 'ally', ex: u.pos.x, dead: u.dead, o: el._bl, b: el._bl + (u.side === 'ally' ? pull : -pull), w: el._bwd, d: (u.pos.x - u.pos0.x) * W });
     }
     const lay = (k) => {
       const xs = list.map((x) => x.b + x.d * k);
@@ -552,7 +557,7 @@
     // the background pans a little with the camera (a far wall moves less), so a camera move reads as one
     const bg = els.scene && els.scene.querySelector('img.bg');
     if (bg) { const m = 0.05 * W; bg.classList.add('cam'); bg.style.translate = `${Math.max(-m, Math.min(m, cam.shift * 0.5)).toFixed(1)}px 0`; }
-    return { dx, pull, W, H: (els.scene && els.scene.clientHeight) || 220 }; /* the scene's size, read here once: placeSprite runs between writes */
+    return { dx, pull, W, H: H0 }; /* the scene's size, read here once: placeSprite runs between writes */
   }
   function placeSprite(C, u, el, cam) {
     if (!u.pos || !u.pos0) return;
@@ -590,9 +595,11 @@
   // after a scene is drawn: a sprite whose nameplate would still reach into the strip is lowered by that much, and each
   // keeps its headroom, the most a fight may lift it (placeSprite), so no unit is ever drawn into the strip (#83)
   function fitBelowStrip(sc) {
+    // every read first, then every write: sprites are absolute, so moving one never moves another, and a read after a
+    // write would force a new layout for each sprite
     const top = sc.getBoundingClientRect().top + STRIP;
-    for (const el of sc.querySelectorAll('.sprite')) {
-      const tops = [el, ...el.querySelectorAll('.np')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
+    const reads = [...sc.querySelectorAll('.sprite')].map((el) => [el, [el, ...el.querySelectorAll('.np')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top)]);
+    for (const [el, tops] of reads) {
       if (!tops.length) continue;
       let t = Math.min(...tops);
       if (t < top) { el.style.bottom = `calc(${el.style.bottom || '0px'} - ${Math.ceil(top - t)}px)`; t = top; }
@@ -609,6 +616,17 @@
   function renderScene() {
     const S = G.S, P = S.player;
     const sc = els.scene;
+    const place = D.PLACES[P.place];
+    // a zone inside a bigger region says both, the region the Map and Journey name (Halden Vale · Ambermoor, #433)
+    const zoneLine = (pl) => { const r = (D.REGIONS[pl.region] || {}).name; return r && r !== pl.zone ? `${pl.zone} · ${r}` : pl.zone; };
+    const title = S.brawl ? 'The Bloodsand Brawl' : S.bg ? D.BG[S.bg.key].name : S.run ? S.run.name : P.travel ? 'On the road' : place.name;
+    const sub = S.brawl ? (S.brawl.phase === 'done' ? (S.brawl.champion ? 'Champion' : 'Finished') : `Round: ${S.brawl.round}/${G.BRAWL.rounds}`) : S.bg ? `Round: ${S.bg.round}/${D.BG[S.bg.key].rounds} · you ${S.bg.score.us}, them ${S.bg.score.them}` : S.run ? S.run.pulls[Math.min(S.run.idx, S.run.pulls.length - 1)].label : P.travel ? 'to ' + D.PLACES[P.travel.to].name + (P.route && P.route.length ? ` · then ${D.PLACES[P.route[P.route.length - 1]].name}` : '') : zoneLine(place);
+    // in a fight the scene only changes when the fight, its fighters, the backdrop or the strip's text does: a change event
+    // (loot, xp, a kill) keeps the sprites, so they don't flash, restart their animations or force a new layout
+    const C0 = G.fight;
+    const fk = C0 ? [sceneKey(), P.ghostUntil ? 1 : 0, S.run ? S.run.phase : '', S.bg ? 1 : 0, S.brawl ? 1 : 0, P.travel ? 1 : 0, P.fishing ? 1 : 0, title, sub, C0.allies.concat(C0.enemies).map((u) => u.uid + (u.dead ? '+' : '') + (u.form || '')).join(',')].join('|') /* a death, a rez or a form redraws */ : null;
+    if (fk && sc._fight === C0 && sc._fk === fk && sc.isConnected && Object.keys(ui.spriteEls).length) return;
+    sc._fight = C0; sc._fk = fk;
     ui.spriteEls = {};
     sc.className = 'scene' + (P.ghostUntil ? ' ghost' : '');
     const key = sceneKey();
@@ -617,11 +635,6 @@
     else for (const c of [...sc.children]) if (c !== bg && !c.classList.contains('shade')) c.remove();
     if (G.lnOn && G.lnOn() && !S.run && !S.bg && !S.brawl && G.lnTown(P.place) && window.ART && ART.lnTown) sc.append(img(art('lnTown', G.lnStage()), 'ln-town')); // Longnight: the town's garlands, snow, fireworks
     if (!G.fight) { const b = sc.querySelector('img.bg'); if (b && b.classList.contains('cam')) { b.classList.remove('cam'); b.style.translate = ''; } ui.cam = null; } // out of a fight the view is still
-    const place = D.PLACES[P.place];
-    // a zone inside a bigger region says both, the region the Map and Journey name (Halden Vale · Ambermoor, #433)
-    const zoneLine = (pl) => { const r = (D.REGIONS[pl.region] || {}).name; return r && r !== pl.zone ? `${pl.zone} · ${r}` : pl.zone; };
-    const title = S.brawl ? 'The Bloodsand Brawl' : S.bg ? D.BG[S.bg.key].name : S.run ? S.run.name : P.travel ? 'On the road' : place.name;
-    const sub = S.brawl ? (S.brawl.phase === 'done' ? (S.brawl.champion ? 'Champion' : 'Finished') : `Round: ${S.brawl.round}/${G.BRAWL.rounds}`) : S.bg ? `Round: ${S.bg.round}/${D.BG[S.bg.key].rounds} · you ${S.bg.score.us}, them ${S.bg.score.them}` : S.run ? S.run.pulls[Math.min(S.run.idx, S.run.pulls.length - 1)].label : P.travel ? 'to ' + D.PLACES[P.travel.to].name + (P.route && P.route.length ? ` · then ${D.PLACES[P.route[P.route.length - 1]].name}` : '') : zoneLine(place);
     // the place name, and under it the run menu and the battle speed (#67, the game designer's call): top-left, where the
     // party stands, so they never sit on an enemy's or a boss's nameplate (enemies stand right)
     // the strip along the scene's top (#83, the game designer's call): the place name, "N online", the battle speed and the
