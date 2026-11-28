@@ -624,7 +624,7 @@
     // in a fight the scene only changes when the fight, its fighters, the backdrop or the strip's text does: a change event
     // (loot, xp, a kill) keeps the sprites, so they don't flash, restart their animations or force a new layout
     const C0 = G.fight;
-    const fk = C0 ? [sceneKey(), P.ghostUntil ? 1 : 0, S.run ? S.run.phase : '', S.bg ? 1 : 0, S.brawl ? 1 : 0, P.travel ? 1 : 0, P.fishing ? 1 : 0, title, sub, C0.allies.concat(C0.enemies).map((u) => u.uid + (u.dead ? '+' : '') + (u.form || '')).join(',')].join('|') /* a death, a rez or a form redraws */ : null;
+    const fk = C0 ? [sceneKey(), P.ghostUntil ? 1 : 0, S.run ? S.run.phase : '', S.bg ? 1 : 0, S.brawl ? 1 : 0, P.travel ? 1 : 0, P.fishing ? 1 : 0, title, sub, C0.allies.concat(C0.enemies).map((u) => u.uid + (u.form || '')).join(',')].join('|') /* a death, a rez or a form redraws */ : null;
     if (fk && sc._fight === C0 && sc._fk === fk && sc.isConnected && Object.keys(ui.spriteEls).length) return;
     sc._fight = C0; sc._fk = fk;
     ui.spriteEls = {};
@@ -2292,7 +2292,7 @@
         el.classList.toggle('casting', !!u.cast);
         if (u.side === 'enemy') paintTele(el.querySelector('.tbar'), C, u);
         const mk = el.querySelector('.np .mk'); if (mk) { const sym = MARK_SYM[u.mark] || ''; setSym(mk, sym ? sym + ' ' : ''); }
-        if (u.dead && !el.classList.contains('dead')) el.classList.add('dead');
+        el.classList.toggle('dead', !!u.dead); /* both ways, so a rez lifts the grey: a death no longer redraws the scene */
         placeSprite(C, u, el, scale);
       }
       document.querySelectorAll('[data-clock]').forEach((d) => { if (G.S.run) setTxt(d, G.fmtClock(G.runClock())); });
