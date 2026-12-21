@@ -6497,6 +6497,12 @@
     const calm = () => { if (G.S) return; if (ui.dialog || (window.CS && CS.playing)) return setTimeout(calm, 1500); showWhatsNew(); }; // never over a dialog or a cutscene (#24's rule)
     setTimeout(calm, 900);
   }
+  // the character screens' stage (v10.21): a place's own scene edge to edge, the character standing in it, a card under them
+  const stageEl = (pl, heroLook, ...card) => /* stageEl.last: the hero drawn last, so only a new one fades in */ h('div', { class: 'stage' },
+    pl && pl.scene ? img(art('scene', pl.scene), 'stage-bg') : null,
+    h('div', { class: 'stage-shade' }), h('div', { class: 'stage-ground' }),
+    ((src) => { const fresh = stageEl.last !== src; stageEl.last = src; return h('img', { class: 'stage-hero' + (fresh ? ' new' : ''), src, alt: '' }); })(art('hero', heroLook)),
+    h('div', { class: 'stage-card' }, ...card));
   function showSelect() {
     closeDialog(); closeSheet();
     setTimeout(autoUpdateCheck, 1200);
@@ -6516,14 +6522,10 @@
       const cur = list.find((c) => c.id === sel) || list[0];
       const look = (c) => ({ cls: c.cls, race: c.race || 'human', skin: c.skin || 0, hair: c.hair || 0, gender: c.gender || 'm' });
       const pl = D.PLACES[cur.place], cls = D.CLASSES[cur.cls], race = D.RACES[cur.race];
-      const stage = h('div', { class: 'stage' },
-        pl && pl.scene ? img(art('scene', pl.scene), 'stage-bg') : null,
-        h('div', { class: 'stage-shade' }), h('div', { class: 'stage-ground' }),
-        h('img', { class: 'stage-hero', src: art('hero', Object.assign(look(cur), { gear: cur.gear || undefined })), alt: '' }),
-        h('div', { class: 'stage-card' },
-          h('b', { class: 'cls-' + cur.cls }, cur.name),
-          h('span', null, `Level ${cur.level} ${race ? race.name + ' ' : ''}${cls ? cls.name : cur.cls}`),
-          h('small', null, `${pl ? pl.name : 'Unknown place'} · Last played: ${lastPlayed(cur.lastSeen)}`)));
+      const stage = stageEl(pl, Object.assign(look(cur), { gear: cur.gear || undefined }),
+        h('b', { class: 'cls-' + cur.cls }, cur.name),
+        h('span', null, `Level ${cur.level} ${race ? race.name + ' ' : ''}${cls ? cls.name : cur.cls}`),
+        h('small', null, `${pl ? pl.name : 'Unknown place'} · Last played: ${lastPlayed(cur.lastSeen)}`));
       const strip = h('div', { class: 'roster', role: 'listbox', 'aria-label': 'Characters' });
       for (const c of list) {
         strip.append(h('button', { class: 'pick' + (c.id === sel ? ' on' : ''), role: 'option', 'aria-selected': String(c.id === sel), 'aria-label': `${c.name}, level ${c.level} ${D.CLASSES[c.cls] ? D.CLASSES[c.cls].name : c.cls}`, onclick: () => { if (c.id !== sel) { sel = c.id; draw(); } } },
@@ -6604,48 +6606,76 @@
           : h('button', { class: 'btn', onclick: () => { closeDialog(); importSave(); } }, 'Load save code'),
         h('button', { class: 'btn alt', onclick: closeDialog }, 'Start new'))]);
   }
+  // character creation (v10.21): your new character stands where they will begin; Race, Class and Looks are tabs, so the
+  // name and Enter World stay on screen. Any race can play any class (house rule).
   function showCreate(fromSelect) {
     menuMusic();
     if (!fromSelect) moveCheck();
     app.innerHTML = '';
-    const st = { name: B.makeName(new Set()), faction: 'alliance', race: 'human', cls: 'warrior', gender: 'm', skin: 1, hair: 0 };
-    const root = festSky(h('div', { class: 'create' }));
+    const st = { name: B.makeName(new Set()), faction: 'alliance', race: 'human', cls: 'warrior', gender: 'm', skin: 1, hair: 0, tab: 'race' };
+    const SKINS = 4, HAIRS = 5;
+    const root = festSky(h('div', { class: 'create sel-screen cc' }));
     app.append(root);
+    const hasChars = G.characters().length > 0;
+    const go = () => {
+      const n = (st.name || '').trim();
+      if (n.length < 2) return toast('Name needs at least 2 letters.');
+      G.newGame({ name: n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(), race: st.race, cls: st.cls, gender: st.gender, skin: st.skin, hair: st.hair });
+      const sp = D.PLACES[D.RACES[st.race].start];
+      start();
+      playChapter('intro').then(() => banner(sp.zone, D.REGIONS[sp.region].name !== sp.zone ? D.REGIONS[sp.region].name : ''));
+    };
+    const more = () => showDialog([h('h3', null, 'More'),
+      h('div', { class: 'more-list' },
+        h('button', { class: 'btn alt', onclick: () => { closeDialog(); importSave(); } }, 'Load save code'),
+        restoreButton(() => { if (G.characters().length) showSelect(); }),
+        h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true);
+    const panel = () => {
+      const R = D.RACES[st.race];
+      if (st.tab === 'race') {
+        const factions = h('div', { class: 'cc-factions' });
+        for (const f in D.FACTIONS) factions.append(h('button', { class: 'chip' + (st.faction === f ? ' gold' : ''), 'aria-pressed': String(st.faction === f), style: { color: st.faction === f ? D.FACTIONS[f].color : '' }, onclick: () => { st.faction = f; st.race = Object.keys(D.RACES).find((r) => D.RACES[r].faction === f); draw(); } }, D.FACTIONS[f].name));
+        const races = h('div', { class: 'races' });
+        for (const r in D.RACES) if (D.RACES[r].faction === st.faction) races.append(h('button', { class: 'chip' + (st.race === r ? ' gold' : ''), 'aria-pressed': String(st.race === r), onclick: () => { st.race = r; draw(); } }, D.RACES[r].name, h('small', null, D.RACES[r].startZone)));
+        return [factions, races, h('p', { class: 'cc-note' }, h('b', null, `${D.ABILITIES[D.RACIALS[st.race].active].name}: `), D.RACIALS[st.race].text.join(' · '))];
+      }
+      if (st.tab === 'class') {
+        const classes = h('div', { class: 'classes' });
+        for (const c of R.classes) classes.append(h('button', { class: st.cls === c ? 'on' : '', 'aria-pressed': String(st.cls === c), onclick: () => { st.cls = c; draw(); } }, sealed(img(art('portrait', { cls: c, race: st.race, skin: st.skin, hair: st.hair, gender: st.gender })), c), h('span', { class: 'cls-' + c }, D.CLASSES[c].name)));
+        return [classes, h('p', { class: 'cc-note' }, h('b', { class: 'cls-' + st.cls }, `${D.CLASSES[st.cls].name}: `), CLASS_BLURB[st.cls])];
+      }
+      const step = (k, n, d) => { st[k] = (st[k] + d + n) % n; draw(); };
+      const row = (label, value, prev, next) => h('div', { class: 'cc-look' },
+        h('span', { class: 'k' }, label),
+        h('button', { class: 'arrow', 'aria-label': `Previous ${label.toLowerCase()}`, onclick: prev }, '‹'),
+        h('span', { class: 'v' }, value),
+        h('button', { class: 'arrow', 'aria-label': `Next ${label.toLowerCase()}`, onclick: next }, '›'));
+      const flip = () => { st.gender = st.gender === 'm' ? 'f' : 'm'; draw(); };
+      return [h('div', { class: 'cc-looks' },
+        row('Body', st.gender === 'm' ? 'Male' : 'Female', flip, flip),
+        row('Skin', `${st.skin + 1}/${SKINS}`, () => step('skin', SKINS, -1), () => step('skin', SKINS, 1)),
+        row('Hair', `${st.hair + 1}/${HAIRS}`, () => step('hair', HAIRS, -1), () => step('hair', HAIRS, 1))),
+        h('button', { class: 'btn alt cc-random', onclick: () => { st.gender = Math.random() < 0.5 ? 'm' : 'f'; st.skin = Math.floor(Math.random() * SKINS); st.hair = Math.floor(Math.random() * HAIRS); draw(); } }, 'Random look')];
+    };
     const draw = () => {
       clearScreen(root);
-      const nameIn = h('input', { type: 'text', id: 'cc-name', value: st.name, maxlength: '12', 'aria-label': 'Character name' });
+      const R = D.RACES[st.race], sp = D.PLACES[R.start];
+      const nameIn = h('input', { type: 'text', id: 'cc-name', value: st.name, maxlength: '12', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Character name' });
       nameIn.addEventListener('input', () => { st.name = nameIn.value.replace(/[^A-Za-z]/g, '').slice(0, 12); });
-      const factions = h('div', { class: 'looks', style: { gridTemplateColumns: '1fr 1fr' } });
-      for (const f in D.FACTIONS) factions.append(h('button', { class: 'chip' + (st.faction === f ? ' gold' : ''), style: { color: st.faction === f ? D.FACTIONS[f].color : '' }, onclick: () => { st.faction = f; st.race = Object.keys(D.RACES).find((r) => D.RACES[r].faction === f); draw(); } }, D.FACTIONS[f].name));
-      const races = h('div', { class: 'races' });
-      for (const r in D.RACES) if (D.RACES[r].faction === st.faction) races.append(h('button', { class: 'chip' + (st.race === r ? ' gold' : ''), onclick: () => { st.race = r; draw(); } }, D.RACES[r].name, h('small', null, D.RACES[r].startZone)));
-      const classes = h('div', { class: 'classes' });
-      for (const c of D.RACES[st.race].classes) classes.append(h('button', { class: st.cls === c ? 'on' : '', onclick: () => { st.cls = c; draw(); } }, sealed(img(art('portrait', { cls: c, race: st.race, skin: st.skin, hair: st.hair, gender: st.gender })), c), h('span', { class: 'cls-' + c }, D.CLASSES[c].name), h('small', null, roleLine(c))));
-      const cyc = (k, n, label) => h('button', { class: 'chip', onclick: () => { st[k] = (st[k] + 1) % n; draw(); } }, label, h('small', null, String(st[k] + 1)));
+      const tabs = h('div', { class: 'tabs cc-tabs', role: 'tablist' });
+      for (const [k, label] of [['race', 'Race'], ['class', 'Class'], ['looks', 'Looks']]) tabs.append(h('button', { class: 'tab' + (st.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': String(st.tab === k), onclick: () => { st.tab = k; draw(); } }, label));
       root.append(
         ...titleMark(), h('div', { class: 'sub' }, `Realm: ${D.REALM}`),
-        factions,
-        h('img', { class: 'preview', src: art('hero', { cls: st.cls, race: st.race, skin: st.skin, hair: st.hair, gender: st.gender }), alt: '' }),
-        h('div', { class: 'desc' }, CLASS_BLURB[st.cls]),
-        races,
-        h('div', { class: 'desc', style: { fontSize: '13px', color: 'var(--muted)' } }, `${D.RACES[st.race].name}: ${D.ABILITIES[D.RACIALS[st.race].active].name} · ${D.RACIALS[st.race].text.join(' · ')}`),
-        classes,
-        h('div', { class: 'looks' }, h('button', { class: 'chip', onclick: () => { st.gender = st.gender === 'm' ? 'f' : 'm'; draw(); } }, st.gender === 'm' ? 'Male' : 'Female'), cyc('skin', 4, 'Skin'), cyc('hair', 5, 'Hair')),
-        nameIn,
-        h('button', { class: 'btn wide go', onclick: () => {
-          const n = (st.name || '').trim();
-          if (n.length < 2) return toast('Pick a name with at least 2 letters.');
-          G.newGame({ name: n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(), race: st.race, cls: st.cls, gender: st.gender, skin: st.skin, hair: st.hair });
-          const sp = D.PLACES[D.RACES[st.race].start];
-          start();
-          playChapter('intro').then(() => banner(sp.zone, D.REGIONS[sp.region].name !== sp.zone ? D.REGIONS[sp.region].name : ''));
-        } }, 'Enter World'),
-        h('div', { class: 'sub', style: { fontSize: '12px', marginTop: '0' } }, 'Everyone else on this realm is simulated. The world keeps going while you are away.'));
-      root.append(h('div', { class: 'btn-row' },
-        h('button', { class: 'btn alt', onclick: importSave }, 'Load save code'),
-        restoreButton(() => { if (G.characters().length) showSelect(); }),
-        G.characters().length ? h('button', { class: 'btn alt', onclick: () => showSelect() }, 'Back to characters') : null));
-      root.append(footLinks());
+        stageEl(sp, { cls: st.cls, race: st.race, skin: st.skin, hair: st.hair, gender: st.gender },
+          h('b', { class: 'cls-' + st.cls }, `${R.name} ${D.CLASSES[st.cls].name}`),
+          h('span', null, roleLine(st.cls)),
+          h('small', null, `Begins in ${sp && sp.name !== R.startZone ? sp.name + ', ' : ''}${R.startZone}`)),
+        h('div', { class: 'cc-name' }, nameIn, h('button', { class: 'btn alt', 'aria-label': 'Random name', onclick: () => { st.name = B.makeName(new Set()); draw(); } }, 'Random')),
+        tabs, h('div', { class: 'cc-panel', role: 'tabpanel' }, ...panel()),
+        h('button', { class: 'btn wide go', onclick: go }, 'Enter World'),
+        hasChars ? h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => showSelect() }, 'Back'), h('button', { class: 'btn alt', onclick: more }, 'More')) /* a new device: getting a save back stays in sight */ : h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: importSave }, 'Load save code'), restoreButton(() => { if (G.characters().length) showSelect(); })),
+        ...(hasChars ? [] : [h('div', { class: 'sub cc-foot' }, 'Everyone else on this realm is simulated. The world keeps going while you are away.')]), /* the DOM's append prints a null */
+        footLinks());
     };
     draw();
   }

@@ -1334,11 +1334,13 @@ button.ev-fact { width: 100%; background: none; border: 0; border-bottom: 1px so
 .sel-screen .tagline { margin-top: -4px; }
 .sel-screen .sub { margin-top: -4px; font-size: 13px; }
 /* the stage runs edge to edge: the place is the picture, framed only by two gold rules */
+.sel-screen { grid-auto-rows: max-content; }
 .sel-screen .stage { position: relative; height: clamp(260px, 42vh, 360px); margin: 2px -16px 0; overflow: hidden; background: #0b0805; border-block: 1px solid #8a6a32; box-shadow: 0 1px 0 #000, 0 -1px 0 #000; }
 .stage-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
 .stage-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(6, 5, 4, .5), transparent 22%, transparent 48%, rgba(8, 6, 4, .78) 74%, rgba(8, 6, 4, .96)); }
 .stage-ground { position: absolute; left: 50%; bottom: 76px; width: 128px; height: 18px; margin-left: -64px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .65), transparent); }
-.stage-hero { position: absolute; left: 50%; bottom: 66px; height: 60%; transform: translateX(-50%); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .55)); animation: stage-in .28s ease-out; }
+.stage-hero { position: absolute; left: 50%; bottom: 66px; height: 60%; transform: translateX(-50%); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .55)); }
+.stage-hero.new { animation: stage-in .28s ease-out; } /* only when the character changes, not on every redraw */
 @keyframes stage-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } }
 .stage-card { position: absolute; left: 16px; right: 16px; bottom: 10px; display: grid; justify-items: center; gap: 1px; text-align: center; text-shadow: 0 1px 3px #000; }
 .stage-card b { font: 26px/1.05 var(--display); letter-spacing: .02em; }
@@ -1357,3 +1359,27 @@ button.ev-fact { width: 100%; background: none; border: 0; border-bottom: 1px so
 .more-list { display: grid; gap: 8px; }
 .btn.danger { color: #ff6a5a; }
 @media (max-height: 820px) and (min-aspect-ratio: 3/4) { .sel-screen .stage { height: 34vh; } }
+
+/* ---------- character creation (v10.21): the stage shows where you begin; Race, Class and Looks are tabs */
+.cc { grid-auto-rows: max-content; } /* a row never shrinks below its content (the panel's min-height let it) */
+.cc .stage { height: clamp(220px, 33vh, 300px); }
+.cc .stage-card b { font-size: 24px; }
+.cc-name { display: flex; gap: 8px; }
+.cc-name input[type=text] { flex: 1; min-width: 0; min-height: 44px; font-size: 20px; }
+.cc-name .btn { flex: none; }
+.cc-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow: visible; }
+.cc-tabs button { min-height: 40px; text-align: center; background: #1a130b; }
+.cc-panel { display: grid; gap: 8px; align-content: start; min-height: 196px; } /* the tallest tab (Looks), so Enter World stays put between tabs */
+.cc-factions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cc .classes button { padding: 5px 2px 4px; }
+.cc .classes button img { width: 40px; height: 40px; }
+.cc .classes span { font-size: 12px; }
+.cc-note { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); text-align: center; text-wrap: pretty; }
+.cc-note b { color: var(--text); }
+.cc-looks { display: grid; gap: 6px; }
+.cc-look { display: grid; grid-template-columns: 1fr 44px 96px 44px; align-items: center; gap: 4px; padding: 0 4px 0 12px; min-height: 44px; border: 1px solid #3b2d18; border-radius: 3px; background: #1a130b; }
+.cc-look .k { font: 700 13px var(--body); color: var(--muted); }
+.cc-look .v { text-align: center; font: 700 15px var(--body); color: var(--gold); }
+.cc-look .arrow { min-height: 40px; border: 0; background: none; color: var(--gold); font: 28px/1 var(--display); }
+.cc-random { justify-self: center; }
+.cc-foot { font-size: 12px; margin-top: 0; }
