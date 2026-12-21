@@ -1325,3 +1325,35 @@ button.ev-fact { width: 100%; background: none; border: 0; border-bottom: 1px so
 .fin-row .chip { min-height: 36px; min-width: 64px; }
 /* the Pathfinder tally (#593): one crest per class role finished blind, in its class colour */
 .fin-tally-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; font-size: 18px; }
+
+/* ---------- the main menu (v10.21): your character in the place you left them */
+.create.sel-screen { gap: 10px; padding-top: 14px; }
+.sel-screen .title-logo { width: min(230px, 66%); margin: 0 auto; }
+.sel-screen .title-lantern { width: 26px; height: 42px; }
+.sel-screen h1.title-word { font-size: 28px; }
+.sel-screen .tagline { margin-top: -4px; }
+.sel-screen .sub { margin-top: -4px; font-size: 13px; }
+/* the stage runs edge to edge: the place is the picture, framed only by two gold rules */
+.sel-screen .stage { position: relative; height: clamp(260px, 42vh, 360px); margin: 2px -16px 0; overflow: hidden; background: #0b0805; border-block: 1px solid #8a6a32; box-shadow: 0 1px 0 #000, 0 -1px 0 #000; }
+.stage-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
+.stage-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(6, 5, 4, .5), transparent 22%, transparent 48%, rgba(8, 6, 4, .78) 74%, rgba(8, 6, 4, .96)); }
+.stage-ground { position: absolute; left: 50%; bottom: 76px; width: 128px; height: 18px; margin-left: -64px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .65), transparent); }
+.stage-hero { position: absolute; left: 50%; bottom: 66px; height: 60%; transform: translateX(-50%); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .55)); animation: stage-in .28s ease-out; }
+@keyframes stage-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } }
+.stage-card { position: absolute; left: 16px; right: 16px; bottom: 10px; display: grid; justify-items: center; gap: 1px; text-align: center; text-shadow: 0 1px 3px #000; }
+.stage-card b { font: 26px/1.05 var(--display); letter-spacing: .02em; }
+.stage-card span { font: 600 14px var(--body); color: var(--text); }
+.stage-card small { font: 600 12px var(--body); color: #b8a27a; }
+/* the other characters: a strip of portraits that scrolls sideways, centred while it fits */
+.roster { display: flex; gap: 10px; overflow-x: auto; padding: 6px 4px 8px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.roster::-webkit-scrollbar { display: none; }
+.roster > :first-child { margin-left: auto; } .roster > :last-child { margin-right: auto; }
+.pick { position: relative; flex: none; width: 54px; height: 54px; padding: 0; border: 2px solid #4a3820; border-radius: 6px; background: #1a130b; box-shadow: inset 0 0 0 1px #000; }
+.pick img { width: 100%; height: 100%; display: block; border-radius: 4px; }
+.pick.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px #000, 0 0 12px rgba(240, 199, 94, .5); }
+.pick .lv { position: absolute; right: -6px; bottom: -6px; min-width: 22px; padding: 0 4px; border: 1px solid #8a6a32; border-radius: 9px; background: #0c0906; font: 700 11px/16px var(--body); color: var(--gold); text-align: center; }
+.pick.add { border-style: dashed; border-color: #6a5130; color: var(--gold); font: 30px/1 var(--display); }
+.pick.add[disabled] { color: var(--muted); font: 600 12px var(--body); opacity: 1; }
+.more-list { display: grid; gap: 8px; }
+.btn.danger { color: #ff6a5a; }
+@media (max-height: 820px) and (min-aspect-ratio: 3/4) { .sel-screen .stage { height: 34vh; } }

@@ -6507,30 +6507,48 @@
     if (!list.length) return showCreate();
     app.innerHTML = '';
     let sel = list[0].id;
-    const root = festSky(h('div', { class: 'create' }));
+    // the main menu (v10.21): your character stands where you left them, in that place's own scene; the others are a
+    // strip of portraits; Enter World is the one loud button, and Delete sits behind More
+    const root = festSky(h('div', { class: 'create sel-screen' }));
     app.append(root);
     const draw = () => {
       clearScreen(root);
       const cur = list.find((c) => c.id === sel) || list[0];
-      const rows = h('div', { class: 'list' });
+      const look = (c) => ({ cls: c.cls, race: c.race || 'human', skin: c.skin || 0, hair: c.hair || 0, gender: c.gender || 'm' });
+      const pl = D.PLACES[cur.place], cls = D.CLASSES[cur.cls], race = D.RACES[cur.race];
+      const stage = h('div', { class: 'stage' },
+        pl && pl.scene ? img(art('scene', pl.scene), 'stage-bg') : null,
+        h('div', { class: 'stage-shade' }), h('div', { class: 'stage-ground' }),
+        h('img', { class: 'stage-hero', src: art('hero', Object.assign(look(cur), { gear: cur.gear || undefined })), alt: '' }),
+        h('div', { class: 'stage-card' },
+          h('b', { class: 'cls-' + cur.cls }, cur.name),
+          h('span', null, `Level ${cur.level} ${race ? race.name + ' ' : ''}${cls ? cls.name : cur.cls}`),
+          h('small', null, `${pl ? pl.name : 'Unknown place'} · Last played: ${lastPlayed(cur.lastSeen)}`)));
+      const strip = h('div', { class: 'roster', role: 'listbox', 'aria-label': 'Characters' });
       for (const c of list) {
-        rows.append(h('button', { class: 'row' + (c.id === sel ? ' sel-char' : ''), onclick: () => { if (c.id === sel) enter(c.id); else { sel = c.id; draw(); } } },
-          h('div', { class: 'ic sealed' }, img(art('portrait', { cls: c.cls, race: c.race || 'human', skin: c.skin || 0, hair: c.hair || 0, gender: c.gender || 'm' })), D.CLASSES[c.cls] ? img(art('icon', 'class_' + c.cls), 'seal') : null),
-          h('div', { class: 't' }, h('b', { class: 'cls-' + c.cls }, c.name), h('small', null, `Level ${c.level} ${D.RACES[c.race] ? D.RACES[c.race].name + ' ' : ''}${D.CLASSES[c.cls] ? D.CLASSES[c.cls].name : c.cls} · ${D.PLACES[c.place] ? D.PLACES[c.place].name : ''}`)),
-          h('div', { class: 'r' }, c.id === sel ? 'Play' : '')));
+        strip.append(h('button', { class: 'pick' + (c.id === sel ? ' on' : ''), role: 'option', 'aria-selected': String(c.id === sel), 'aria-label': `${c.name}, level ${c.level} ${D.CLASSES[c.cls] ? D.CLASSES[c.cls].name : c.cls}`, onclick: () => { if (c.id !== sel) { sel = c.id; draw(); } } },
+          img(art('portrait', look(c))), h('span', { class: 'lv' }, String(c.level))));
       }
+      const full = list.length >= G.MAX_CHARS;
+      strip.append(h('button', { class: 'pick add', disabled: full, 'aria-label': full ? `Character slots full (${list.length}/${G.MAX_CHARS})` : 'Create a new character', onclick: () => showCreate(true) }, full ? 'Full' : '+'));
       root.append(
-        ...titleMark(), h('div', { class: 'sub' }, `Realm: ${D.REALM} · ${list.length}/${G.MAX_CHARS} characters`),
-        h('img', { class: 'preview', src: art('hero', { cls: cur.cls, race: cur.race || 'human', skin: cur.skin || 0, hair: cur.hair || 0, gender: cur.gender || 'm', gear: cur.gear || undefined }), alt: '' }),
-        rows,
+        ...titleMark(), h('div', { class: 'sub' }, `Realm: ${D.REALM} · Characters: ${list.length}/${G.MAX_CHARS}`),
+        stage, strip,
         h('button', { class: 'btn wide go', onclick: () => enter(sel) }, 'Enter World'),
         h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', disabled: list.length >= G.MAX_CHARS, onclick: () => showCreate(true) }, 'Create New'),
           h('button', { class: 'btn alt', onclick: () => { if (!G.S) { const r = G.load(sel); if (!r) return; } openTheater(); } }, 'Theater'),
-          h('button', { class: 'btn alt', style: { color: '#ff6a5a' }, onclick: () => confirmDeleteChar(cur, () => showSelect()) }, 'Delete')),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: importSave }, 'Load save code'), restoreButton(() => showSelect())),
+          h('button', { class: 'btn alt', onclick: () => selMore(cur) }, 'More')),
         footLinks(), h('button', { class: 'ver-tag', onclick: verTap, 'aria-label': "What's new" }, verLabel()));
+      const on = strip.querySelector('.pick.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     };
+    const lastPlayed = (t) => { const m = (Date.now() - (t || 0)) / 60000; return !t ? 'Never' : m < 2 ? 'Just now' : m < 60 ? `${Math.floor(m)}m ago` : m < 48 * 60 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; };
+    // the menu's less used actions: save codes, Google Drive, and deleting the character shown
+    const selMore = (cur) => showDialog([h('h3', null, 'More'),
+      h('div', { class: 'more-list' },
+        h('button', { class: 'btn alt', onclick: () => { closeDialog(); importSave(); } }, 'Load save code'),
+        restoreButton(() => showSelect()),
+        h('button', { class: 'btn alt danger', onclick: () => { closeDialog(); confirmDeleteChar(cur, () => showSelect()); } }, `Delete ${cur.name}`),
+        h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true);
     draw();
   }
   // Enter World opens the character straight away. When signed in to cloud save, the same tap also renews Google's
