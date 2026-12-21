@@ -3760,34 +3760,27 @@
   }
   function openLanternwake() {
     openSheet('lanternwake', 'Lanternwake', lwStatus('lanternwake'), (b, title) => {
-      const Ev = D.EVENTS.lanternwake, live = G.eventLive('lanternwake'), A = D.ACTIVITIES[Ev.act];
+      const Ev = D.EVENTS.lanternwake, live = G.eventLive('lanternwake'), facts = live ? lwTodayFacts() : [], E1 = Ev.earn;
       title.querySelector('small').textContent = `${lwDates()} · ${lwStatus('lanternwake')}`;
-      if (ART.lanternwakeLogo) b.append(h('div', { class: 'ev-logo', role: 'img', 'aria-label': 'Lanternwake', html: ART.lanternwakeLogo }));
-      b.append(h('div', { class: 'ev-story' }, ...Ev.story.map((t) => h('p', null, t))));
-      if (live) b.append(h('div', { class: 'sec-h' }, 'Today', h('small', null, `resets ${clockAt('day')}`)), h('div', { class: 'ev-facts' }, ...lwTodayFacts()));
-      // where candles come from
-      const E1 = Ev.earn;
-      b.append(h('div', { class: 'sec-h' }, 'Wake Candles', h('small', null, `max ${Ev.cap} a day`)), h('div', { class: 'ev-facts' },
-        factRow('Kill', `${E1.kill} · elite ${E1.elite}`, false, 'Grey creatures (5+ levels below you) give none.'), factRow('Quest', String(E1.quest)), factRow('Dungeon boss', String(E1.boss)),
-        factRow('Light the Way', String(E1.light), false, `Light a lantern at ${Ev.light} places out in the world (Fight tab). Once a day.`),
-        factRow('Wickless Knight', String(E1.daily), false, 'Your first kill each day, on Normal and on Hard.')));
-      // the run
-      const rows = lwKnightRows(false), hardRows = lwKnightRows(true).filter((r) => r.hard);
-      b.append(h('div', { class: 'sec-h' }, A.name, h('small', null, `5 players · level ${A.minLvl}–${A.maxLvl}, scaled to you`)),
-        h('p', { class: 'ai-note' }, 'Lantern-Wisps, then the Wickless Knight. No gear drops.'),
-        h('div', { class: 'ev-facts' }, ...rows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))),
-        h('div', { class: 'sec-h' }, 'Hard', h('small', null, 'after one Normal clear')), h('div', { class: 'ev-facts' }, ...hardRows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))));
-      if (live) b.append(...lwQueueButtons(() => ui.sheetFn()));
-      // rewards
-      const a = G.lwRec(), season = String(new Date().getFullYear());
-      b.append(h('div', { class: 'sec-h' }, 'Rewards', h('small', null, live ? 'from Wakekeeper Ondine in towns' : 'back next Lanternwake')), lwShopList(false));
-      b.append(h('div', { class: 'list' },
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'mount_wickless_steed'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Wickless Steed'), h('small', null, 'Mount · Wickless Knight, daily loot')), h('div', { class: 'r' }, a.steed ? h('span', { class: 'ok' }, 'Owned') : `${a.steedKills}/${Ev.steedAt}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'lw_robe'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Hard set'), h('small', null, 'Cosmetic · Wickless Knight on Hard')), h('div', { class: 'r' }, `${Ev.set.length - G.lwHardLeft().length}/${Ev.set.length}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'event_lanternwake'))), h('div', { class: 't' }, h('b', null, `Keepsake: Lanternwake ${season}`), h('small', null, 'Your first Wickless Knight kill this year')), h('div', { class: 'r' }, a.keepsakes.includes(season) ? h('span', { class: 'ok' }, 'Owned') : 'Not yet'))));
-      if (a.keepsakes.length) b.append(h('p', { class: 'ai-note' }, `Keepsakes: ${a.keepsakes.map((y) => 'Lanternwake ' + y).join(', ')}`));
+      evPage(b, 'lanternwake', [live ? h('div', { class: 'ev-facts ev-top' }, facts[0], facts[2]) : h('div', { class: 'ev-story' }, ...Ev.story.map((t) => h('p', null, t)))], [
+        ['today', 'Today', () => [live ? h('div', { class: 'ev-facts' }, ...facts.filter((x, i) => i !== 0 && i !== 2)) : null,
+          h('div', { class: 'sec-h' }, 'Wake Candles', h('small', null, `max ${Ev.cap} a day`)), h('div', { class: 'ev-facts' },
+            factRow('Kill', `${E1.kill} · elite ${E1.elite}`, false, 'Grey creatures (5+ levels below you) give none.'), factRow('Quest', String(E1.quest)), factRow('Dungeon boss', String(E1.boss)),
+            factRow('Light the Way', String(E1.light), false, `Light a lantern at ${Ev.light} places out in the world (Fight tab). Once a day.`),
+            factRow('Wickless Knight', String(E1.daily), false, 'Your first kill each day, on Normal and on Hard.')),
+          live ? h('div', { class: 'ev-story' }, ...Ev.story.map((t) => h('p', null, t))) : null]],
+        ['rewards', 'Rewards', () => { const a = G.lwRec(), season = String(new Date().getFullYear());
+          return [h('div', { class: 'sec-h' }, 'Wares', h('small', null, live ? 'from Wakekeeper Ondine in towns' : 'back next Lanternwake')), lwShopList(false),
+            h('div', { class: 'sec-h' }, 'Collect', h('small', null, 'account-wide')), h('div', { class: 'list' },
+              rewardRow('mount_wickless_steed', 'Wickless Steed', 'Mount · Wickless Knight, daily loot', a.steed || `${a.steedKills}/${Ev.steedAt}`, true),
+              rewardRow('lw_robe', 'Hard set', 'Cosmetic · Wickless Knight on Hard', `${Ev.set.length - G.lwHardLeft().length}/${Ev.set.length}`, true),
+              rewardRow('event_lanternwake', `Keepsake: Lanternwake ${season}`, 'Your first Wickless Knight kill this year', a.keepsakes.includes(season) || 'Not yet')),
+            a.keepsakes.length ? h('p', { class: 'ai-note' }, `Keepsakes: ${a.keepsakes.map((y) => 'Lanternwake ' + y).join(', ')}`) : null]; }],
+        ['run', 'Run', () => [evRunCard(Ev.act, 'Lantern-Wisps, then the Wickless Knight. No gear drops.', lwKnightRows(false), lwKnightRows(true).filter((r) => r.hard), live ? lwQueueButtons(() => ui.sheetFn()) : [])]],
+      ]);
     });
   }
+
   // Hero → Journey → Companions: small friends that follow you, only a look
   function openCompanions() {
     openSheet('companions', 'Companions', 'Account-wide · cosmetic', (b) => {
@@ -3927,7 +3920,7 @@
   };
   const wkPips = (b) => { const p = G.weekProgress([b]); if (!p.of) return null;
     return h('span', { class: 'wk-prog' + (p.n === p.of ? ' all' : ''), 'aria-label': `${p.n} of ${p.of} done` }, h('span', { class: 'wk-pips', 'aria-hidden': 'true' }, ...Array.from({ length: p.of }, (_, i) => h('i', { class: i < p.n ? 'on' : '' }))), `${p.n}/${p.of}`); };
-  const wkOpen = (x) => (x.event && x.kind === 'now' ? (x.event === 'longnight' ? lnTracker() : lwTracker()) : x.event ? (x.event === 'longnight' ? openLongnight() : openLanternwake()) : openWeekBanner(x));
+  const wkOpen = (x) => (x.event ? (x.event === 'longnight' ? openLongnight() : openLanternwake()) : openWeekBanner(x)); /* a festival: straight to its page */
   // the headline: the banner big, then its words as text
   function weekFeature(b) {
     const a = weekArt(b), p = G.weekProgress([b]);
@@ -4014,15 +4007,7 @@
       h('p', { style: { textAlign: 'left', color: 'var(--muted)' } }, D.ACTIVITIES[act].intro || 'Tonight the road is dark. The Wickless Knight rides it, and the lanterns go out as he passes. Light them again.'),
       h('button', { class: 'btn wide', onclick: () => closeDialog() }, D.ACTIVITIES[act].introBtn || 'Walk the road')], true), 500);
   }
-  // the tracker card: today's facts and the two things to do from anywhere
-  function lwTracker() {
-    if (!G.eventLive('lanternwake')) return;
-    showDialog([h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'),
-      h('h3', null, 'Lanternwake'), h('p', { class: 'ai-note', style: { margin: 0 } }, lwEndsText()),
-      h('div', { class: 'ev-facts' }, ...lwTodayFacts()),
-      ...lwQueueButtons(() => { closeDialog(); renderAll(); }),
-      h('button', { class: 'btn alt wide', onclick: () => { closeDialog(); openLanternwake(); } }, 'Event page')], true);
-  }
+
   // ============================================================ Longnight (v10.17): the winter festival
   // Hero → Journey → Events → Longnight: today's daily, the calendar (16 doors), the town hearth, the two runs. The
   // floating button opens a tracker; the Hearthwarden cooks the stew and starts snowball rounds; the Fight tab offers
@@ -4035,19 +4020,7 @@
     knock: (E0) => `Answer the door at ${E0.knock} different places out in the world (Fight tab). Frost hounds and a frostling: interrupt the frostling's Hearthchill, or the home goes cold and you try again.`,
     stew: (E0) => `Gather firewood at ${E0.stew.wood} places out in the world (Fight tab), cook it at a great hearth (the Hearthwarden), then give a bowl to ${E0.stew.bowls} people who ask in chat.`,
   };
-  function lnTodayFacts() {
-    const E0 = LNE(), st = G.ln(), loot = G.lnLoot(), a = G.lnRec(); if (!st) return [];
-    const k = G.lnToday(), p = G.lnProgress(), rk = st.rank, next = E0.ranks[rk];
-    return [
-      factRow(G.LN_DAILY[k], st.done ? 'Done' : p.short, st.done, LN_HOW[k](E0)),
-      factRow('Doors to open', st.ready ? String(st.ready) : st.doors.length >= E0.doors.length ? 'All open' : 'None', !st.ready && st.doors.length >= E0.doors.length, 'Finishing the day\'s daily readies a door; two when you are behind.'),
-      factRow('Kindling given', `${st.kindling}`, false, 'Everything you do adds Kindling to the town hearth: kills that still give XP, quests, dungeon bosses, the dailies. No daily cap.'),
-      factRow('Hearth rank', next ? `${rk}/${E0.ranks.length} · next at ${next.at}` : `${rk}/${E0.ranks.length}`, !next),
-      factRow('Knocker loot', loot.knocker ? 'Ready' : 'Taken', !loot.knocker),
-      G.lnFinale() ? factRow('Cold Guest loot', loot.guest ? 'Ready' : 'Taken', !loot.guest) : factRow('Cold Guest', 'Opens 31 Dec'),
-      factRow('Frost Hound', a.hound ? 'Owned' : `${a.houndKills}/${E0.houndAt}`, a.hound, a.hound ? null : `${Math.round(E0.houndChance * 100)}% each daily Knocker kill. Kill ${E0.houndAt} always drops it.`),
-    ];
-  }
+
   // the calendar: 16 doors in date order; tap the glowing one to open it
   function lnDoorReward(d) {
     if (d.look) return { icon: d.look, name: D.ITEMS[d.look].name, q: 4 };
@@ -4077,47 +4050,105 @@
         nextS ? factRow('Next', `${nextS.name} on ${nextS.on[1]} ${MONTHS[nextS.on[0] - 1]}`) : null,
         st ? factRow('Your Kindling', String(st.kindling)) : null));
   }
-  function lnRunBlock(act, after) {
-    const A = D.ACTIVITIES[act], L = Math.max(A.minLvl, Math.min(G.S.player.level, A.maxLvl));
-    const rows = (hard) => { const u = E.mobUnit(A.boss, L, hard ? A.hard.bossMult : A.bossMult); u.hardX = (hard ? A.hardExtra : A.extra)[A.boss]; return E.specialRows(u); };
-    const S = G.S, why = G.activityBlock(act), out = [h('div', { class: 'sec-h' }, A.name, h('small', null, `${A.size} players · level ${A.minLvl}–${A.maxLvl}, scaled to you`)),
-      h('p', { class: 'ai-note' }, act === LNE().guest ? 'The Uninvited, then the Cold Guest. Only from 31 December. No gear drops.' : 'Frost hounds, then the Knocker and his hounds. No gear drops.'),
-      h('div', { class: 'ev-facts' }, ...rows(false).map((r) => factRow(r.name, `${r.when}: ${r.what}`))),
-      h('div', { class: 'sec-h' }, 'Hard', h('small', null, 'after one Normal clear')), h('div', { class: 'ev-facts' }, ...rows(true).filter((r) => r.hard).map((r) => factRow(r.name, `${r.when}: ${r.what}`)))];
-    if (!G.lnOn()) return out;
-    if (S.run && S.run.act === act) out.push(h('p', { class: 'ai-note' }, `In ${A.name}`));
-    else if (S.queue && S.queue.act === act) out.push(h('button', { class: 'btn alt wide', onclick: () => { G.leaveQueue(); after(); } }, 'Leave queue'));
-    else if (why) out.push(h('button', { class: 'btn wide', disabled: true }, why === 'hidden' ? 'Not on now' : why));
-    else if (S.run || S.group || S.queue) out.push(h('button', { class: 'btn wide', disabled: true }, 'Leave your group first'));
-    else out.push(h('button', { class: 'btn wide', onclick: () => { G.queueFor(act); after(); } }, `Queue for ${A.name}`),
-      G.lnHardOpen(act) ? h('button', { class: 'btn alt wide', onclick: () => { G.queueFor(act, { hard: true }); after(); } }, 'Queue on Hard') : h('button', { class: 'btn alt wide', disabled: true }, 'Hard: clear Normal first'));
+
+  // ---- a festival's page (v10.21): its banner, the facts that matter today with the one thing to do, then tabs over
+  // one panel (evPage). The tab stays where you left it while the page redraws
+  const evTabBar = (key, tabs, cur, pick) => h('div', { class: 'tabbar', role: 'tablist', style: { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } },
+    ...tabs.map(([k, name]) => h('button', { role: 'tab', 'aria-selected': String(k === cur), class: k === cur ? 'on' : '', onclick: () => pick(k) }, name)));
+  function evPage(b, key, top, tabs) {
+    ui.evTab = ui.evTab || {}; const cur = tabs.some((t) => t[0] === ui.evTab[key]) ? ui.evTab[key] : tabs[0][0];
+    const side = G.myFaction() === 'horde' ? '_h' : '', src = art('banner', 'ev_' + key + side);
+    if (src) b.append(h('img', { class: 'wk-hero wide ev-banner', src, alt: '', draggable: 'false' }));
+    b.append(...top.filter(Boolean));
+    const panel = h('div', { class: 'ev-panel', role: 'tabpanel' });
+    const show = (k) => { ui.evTab[key] = k; panel.replaceChildren(...tabs.find((t) => t[0] === k)[2]().filter(Boolean)); bar.replaceWith(bar = evTabBar(key, tabs, k, show)); };
+    let bar = evTabBar(key, tabs, cur, show);
+    b.append(bar, panel); panel.append(...tabs.find((t) => t[0] === cur)[2]().filter(Boolean));
+  }
+  // a run as one card: who and what, the queue button, and its boss's abilities folded away until you want them
+  function evRunCard(act, note, rows, hardRows, buttons) {
+    const A = D.ACTIVITIES[act];
+    return h('div', { class: 'ev-run' },
+      h('div', { class: 'ev-run-h' }, actPic(A), h('div', { class: 't' }, h('b', null, A.name), h('small', null, `${A.size} players · level ${A.minLvl}–${A.maxLvl}, scaled to you`))),
+      h('p', { class: 'ai-note' }, note), ...buttons,
+      h('details', { class: 'ev-fold' }, h('summary', null, 'Boss abilities', h('span', { class: 'nav-arr' }, '›')),
+        h('div', { class: 'ev-facts' }, ...rows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))),
+        hardRows.length ? h('div', { class: 'sec-h' }, 'Hard', h('small', null, 'after one Normal clear')) : null,
+        hardRows.length ? h('div', { class: 'ev-facts' }, ...hardRows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))) : null));
+  }
+  const rewardRow = (icon, name, sub, right, epic) => h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', icon))), h('div', { class: 't' }, h('b', epic ? { style: { color: D.QUALITY[4].color } } : null, name), h('small', { style: { whiteSpace: 'normal' } }, sub)), h('div', { class: 'r' }, right === true ? h('span', { class: 'ok' }, 'Owned') : right));
+  function lnRunButtons(act, after) {
+    const A = D.ACTIVITIES[act], S = G.S, why = G.activityBlock(act);
+    if (!G.lnOn()) return [];
+    if (S.run && S.run.act === act) return [h('p', { class: 'ai-note' }, `In ${A.name}`)];
+    if (S.queue && S.queue.act === act) return [h('button', { class: 'btn alt wide', onclick: () => { G.leaveQueue(); after(); } }, 'Leave queue')];
+    if (why) return [h('button', { class: 'btn wide', disabled: true }, why === 'hidden' ? 'Not on now' : why)];
+    if (S.run || S.group || S.queue) return [h('button', { class: 'btn wide', disabled: true }, 'Leave your group first')];
+    return [h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { G.queueFor(act); after(); } }, 'Queue'),
+      G.lnHardOpen(act) ? h('button', { class: 'btn alt', onclick: () => { G.queueFor(act, { hard: true }); after(); } }, 'Queue on Hard') : h('button', { class: 'btn alt', disabled: true }, 'Hard: clear Normal first'))];
+  }
+  function lnBossRows(act, hard) { const A = D.ACTIVITIES[act], L = Math.max(A.minLvl, Math.min(G.S.player.level, A.maxLvl)); const u = E.mobUnit(A.boss, L, hard ? A.hard.bossMult : A.bossMult); u.hardX = (hard ? A.hardExtra : A.extra)[A.boss]; return E.specialRows(u); }
+  // tonight's daily as a quest card: what, how far, what it gives, and the one button that takes you there
+  function lnGo() {
+    const k = G.lnToday(), p = G.S.player.ln && G.S.player.ln.prog, keeper = LNE().keeper, toFight = () => { if (G.fight) return toast('Finish the fight first.'); closeSheet(); closeDialog(); ui.tab = 'fight'; ui.tabAuto = G.S.player.place; renderPanel(); };
+    if (k === 'snow') { closeDialog(); return G.lnTown(G.S.player.place) ? toFight() : goToNpc(keeper); }
+    if (k === 'stew' && p && p.wood.length >= LNE().stew.wood) { closeDialog(); return p.cooked ? openSocial('chat') : goToNpc(keeper); }
+    toFight();
+  }
+  function lnTonight() {
+    const st = G.ln(); if (!st) return null;
+    const k = G.lnToday(), p = G.lnProgress(), E0 = LNE(), where = k === 'snow' ? 'Festival towns' : k === 'stew' && p.of === 1 ? 'A great hearth' : k === 'stew' && st.prog.cooked ? 'Chat' : 'Out in the world';
+    return h('div', { class: 'ln-tonight' + (st.done ? ' done' : '') },
+      h('div', { class: 'ln-tonight-h' }, img(art('icon', k === 'snow' ? 'ln_snowball' : k === 'stew' ? 'ln_stew' : 'ln_door')), h('div', { class: 't' }, h('small', null, 'Tonight'), h('b', null, G.LN_DAILY[k])),
+        h('button', { class: 'hint-btn', 'aria-label': 'How it works', onclick: () => showDialog([h('h3', null, G.LN_DAILY[k]), h('p', null, LN_HOW[k](E0)), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'i')),
+      h('div', { class: 'ln-bar', role: 'progressbar', 'aria-valuenow': st.done ? p.of : p.n, 'aria-valuemax': p.of, 'aria-label': p.text }, h('i', { style: { width: Math.round(100 * (st.done ? 1 : p.n / p.of)) + '%' } })),
+      h('div', { class: 'ev-facts' }, factRow('Progress', st.done ? 'Done' : p.text.replace(/^[^:]*: /, ''), st.done), factRow('Where', where), factRow('Reward', `A door to open · ${E0.earn.daily} Kindling`)),
+      st.done ? null : h('button', { class: 'btn wide', onclick: lnGo }, k === 'knock' ? 'Answer a door' : k === 'snow' ? 'Find a snowball round' : 'Go'));
+  }
+  // a vertical track: each step's mark on a line, the reward beside it, and a "You" marker where you stand
+  function lnTrack(steps, have, youLabel) {
+    const out = h('ol', { class: 'ln-track' }); let placed = false;
+    steps.forEach((x, i) => {
+      if (!placed && have < x.at) { placed = true; out.append(h('li', { class: 'you' }, h('span', { class: 'mk' }), h('b', null, youLabel))); }
+      out.append(h('li', { class: have >= x.at ? 'got' : '' }, h('span', { class: 'mk' }), h('span', { class: 'at' }, x.label), h('div', { class: 'ic' }, img(art('icon', x.icon))), h('div', { class: 't' }, h('b', null, x.name), h('small', null, x.sub)), h('span', { class: 'r' }, have >= x.at && x.doneText !== ' ' ? h('span', { class: 'ok' }, x.doneText || 'Earned') : '')));
+    });
+    if (!placed) out.append(h('li', { class: 'you' }, h('span', { class: 'mk' }), h('b', null, youLabel)));
     return out;
   }
   function openLongnight() {
     openSheet('longnight', 'Longnight', lwStatus('longnight'), (b, title) => {
       const E0 = LNE(), live = G.lnOn(), st = G.ln(), after = () => ui.sheetFn();
       title.querySelector('small').textContent = `${evDates('longnight')} · ${lwStatus('longnight')}`;
-      if (ART.longnightLogo) b.append(h('div', { class: 'ev-logo', role: 'img', 'aria-label': 'Longnight', html: ART.longnightLogo }));
-      b.append(h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t))));
-      if (live) b.append(h('div', { class: 'sec-h' }, 'Today', h('small', null, `resets ${clockAt('day')}`)), h('div', { class: 'ev-facts' }, ...lnTodayFacts()));
-      b.append(h('div', { class: 'sec-h' }, 'Calendar', h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)), lnCalendar(after));
-      if (live && st && st.ready) b.append(h('button', { class: 'btn wide', onclick: () => { const n = G.lnOpenDoor(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(E0.doors[n]).name}`); after(); } }, `Open door ${st.doors.length + 1}`));
-      b.append(h('div', { class: 'sec-h' }, 'The great hearth', h('small', null, 'shared with the town')), lnHearth());
-      b.append(h('div', { class: 'sec-h' }, 'Hearth ranks', h('small', null, 'Kindling given')), h('div', { class: 'list' }, ...E0.ranks.map((r, i) => {
-        const got = st && st.rank > i, rw = r.reward.title ? { icon: 'journal', name: G.titleName(D.TITLES.find((t) => t.id === r.reward.title), G.S.player.name) } : { icon: D.ITEMS[r.reward.item].icon, name: `${D.ITEMS[r.reward.item].name} x${r.reward.n}` };
-        return h('div', { class: 'row' + (got ? '' : ' dim') }, h('div', { class: 'ic' }, img(art('icon', rw.icon))), h('div', { class: 't' }, h('b', null, `${i + 1}. ${r.name}`), h('small', { style: { whiteSpace: 'normal' } }, rw.name)), h('div', { class: 'r' }, got ? h('span', { class: 'ok' }, 'Earned') : String(r.at)));
-      })));
-      b.append(...lnRunBlock(E0.knocker, after), ...lnRunBlock(E0.guest, after));
-      const a = G.lnRec(), season = st ? st.season.replace(/^test-/, '') : String(new Date().getFullYear());
-      b.append(h('div', { class: 'sec-h' }, 'Rewards', h('small', null, 'account-wide')), h('div', { class: 'list' },
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'mount_frost_hound'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Frost Hound'), h('small', null, 'Mount · the Knocker, daily loot')), h('div', { class: 'r' }, a.hound ? h('span', { class: 'ok' }, 'Owned') : `${a.houndKills}/${E0.houndAt}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'mount_pale_stag'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Pale Stag'), h('small', null, 'Mount · the Cold Guest, daily loot')), h('div', { class: 'r' }, a.stag ? h('span', { class: 'ok' }, 'Owned') : `${a.stagKills}/${E0.stagAt}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'ln_coat'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Dark outfit'), h('small', null, 'Cosmetic · the Knocker on Hard')), h('div', { class: 'r' }, `${E0.set.length - G.lnHardLeft('_hard').length}/${E0.set.length}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'ln_cloak'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, 'Pale outfit'), h('small', null, 'Cosmetic · the Cold Guest on Hard')), h('div', { class: 'r' }, `${E0.set.length - G.lnHardLeft('_pale').length}/${E0.set.length}`)),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'journal'))), h('div', { class: 't' }, h('b', null, G.titleName(D.TITLES.find((t) => t.id === 'ln_door_title'), G.S.player.name)), h('small', null, 'Title · defeat the Cold Guest')), h('div', { class: 'r' }, G.lnOwned('ln_door_title') ? h('span', { class: 'ok' }, 'Owned') : 'Not yet')),
-        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'event_longnight'))), h('div', { class: 't' }, h('b', null, `Keepsake: Longnight ${season}`), h('small', null, 'Your first Knocker or Cold Guest kill this festival')), h('div', { class: 'r' }, a.keepsakes.includes(season) ? h('span', { class: 'ok' }, 'Owned') : 'Not yet'))));
+      evPage(b, 'longnight', [
+        live ? lnTonight() : h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t))),
+        live && st && st.ready ? h('button', { class: 'btn wide ln-ready', onclick: () => { const n = G.lnOpenDoor(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(E0.doors[n]).name}`); after(); } }, `Open door ${st.doors.length + 1}`) : null,
+      ], [
+        ['doors', 'Doors', () => [h('div', { class: 'sec-h' }, 'The calendar', h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)),
+          h('p', { class: 'ai-note' }, 'Each night\u2019s daily readies one door; two when you are behind. A wreath marks a look or the snow fox.'), lnCalendar(after)]],
+        ['hearth', 'Hearth', () => { const sg = G.lnStage(), kin = st ? st.kindling : 0, MON = (o) => `${o[1]} ${MONTHS[o[0] - 1]}`;
+          return [h('div', { class: 'sec-h' }, 'Your hearth rank', h('small', null, `${kin} Kindling given`)),
+            lnTrack(E0.ranks.map((r) => { const rw = r.reward.title ? { icon: 'journal', name: G.titleName(D.TITLES.find((t) => t.id === r.reward.title), G.S.player.name) } : { icon: D.ITEMS[r.reward.item].icon, name: `${D.ITEMS[r.reward.item].name} x${r.reward.n}` };
+              return { at: r.at, label: String(r.at), icon: rw.icon, name: r.name, sub: rw.name }; }), kin, `You: ${kin}`),
+            h('div', { class: 'sec-h' }, 'The town', h('small', null, 'changes on these days')),
+            lnTrack(E0.stages.map((x, i) => ({ at: i + 1, label: MON(x.on), icon: 'ln_hearth', name: x.name, sub: x.text, doneText: ' ' })), sg, sg ? `Now: ${E0.stages[sg - 1].name}` : 'Now'),
+            h('div', { class: 'ev-facts' }, factRow('Kindling', 'From everything you do', false, 'Kills that still give XP, quests, dungeon bosses and the dailies all add Kindling to the town hearth. No daily cap.'))]; }],
+        ['collect', 'Collect', () => { const a = G.lnRec(), season = st ? st.season.replace(/^test-/, '') : String(new Date().getFullYear()), bar = (n, of) => h('span', { class: 'ln-mini', 'aria-label': `${n}/${of}` }, h('i', { style: { width: Math.round(100 * Math.min(1, n / of)) + '%' } }), `${n}/${of}`);
+          return [h('div', { class: 'sec-h' }, 'Collect', h('small', null, 'account-wide')), h('div', { class: 'list' },
+            rewardRow('mount_frost_hound', 'Frost Hound', 'Mount · the Knocker, daily loot', a.hound || bar(a.houndKills, E0.houndAt), true),
+            rewardRow('mount_pale_stag', 'Pale Stag', 'Mount · the Cold Guest, daily loot', a.stag || bar(a.stagKills, E0.stagAt), true),
+            rewardRow('ln_coat', 'Dark outfit', 'Cosmetic · the Knocker on Hard', bar(E0.set.length - G.lnHardLeft('_hard').length, E0.set.length), true),
+            rewardRow('ln_cloak', 'Pale outfit', 'Cosmetic · the Cold Guest on Hard', bar(E0.set.length - G.lnHardLeft('_pale').length, E0.set.length), true),
+            rewardRow('journal', G.titleName(D.TITLES.find((t) => t.id === 'ln_door_title'), G.S.player.name), 'Title · defeat the Cold Guest', G.lnOwned('ln_door_title') || 'Not yet'),
+            rewardRow('event_longnight', `Keepsake: Longnight ${season}`, 'Your first Knocker or Cold Guest kill this festival', a.keepsakes.includes(season) || 'Not yet'))]; }],
+        ['runs', 'Runs', () => [
+          evRunCard(E0.knocker, 'Frost hounds, then the Knocker and his hounds. No gear drops.', lnBossRows(E0.knocker, false), lnBossRows(E0.knocker, true).filter((r) => r.hard), lnRunButtons(E0.knocker, after)),
+          evRunCard(E0.guest, 'The Uninvited, then the Cold Guest. Only from 31 December. No gear drops.', lnBossRows(E0.guest, false), lnBossRows(E0.guest, true).filter((r) => r.hard), lnRunButtons(E0.guest, after))]],
+        ['story', 'Story', () => [h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t)))]],
+      ]);
     });
   }
+
+
   // the Hearthwarden (in the NPC sheet): cook the stew, start a snowball round, a reward a full bag could not take
   function lnKeeperBlock(b) {
     const st = G.ln(), E0 = LNE();
@@ -4183,15 +4214,8 @@
     if (e.what === 'hit' && e.who === 'me' && window.SND) SND.play && SND.play('hit');
   }
   // the tracker (from the floating button): today's facts, the door to open, the event page
-  function lnTracker() {
-    if (!G.lnOn()) return;
-    const st = G.ln();
-    showDialog([h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'),
-      h('h3', null, 'Longnight'), h('p', { class: 'ai-note', style: { margin: 0 } }, lwEndsText('longnight')),
-      h('div', { class: 'ev-facts' }, ...lnTodayFacts()),
-      st && st.ready ? h('button', { class: 'btn wide', onclick: () => { const n = G.lnOpenDoor(); closeDialog(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(LNE().doors[n]).name}`); renderAll(); } }, `Open door ${st.doors.length + 1}`) : null,
-      h('button', { class: 'btn alt wide', onclick: () => { closeDialog(); openLongnight(); } }, 'Event page')], true);
-  }
+
+
   // fireworks over the screen (a toy, the finale's first kill): a few bursts, then gone (none with reduced motion)
   function fireworks(n) {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;

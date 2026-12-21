@@ -1392,3 +1392,51 @@ span.wk-medal img { width: 100%; height: 100%; }
 .cc-look .arrow { min-height: 40px; border: 0; background: none; color: var(--gold); font: 28px/1 var(--display); }
 .cc-random { justify-self: center; }
 .cc-foot { font-size: 12px; margin-top: 0; }
+
+/* ---------- the tab bar (v10.21): one joined bar, the open tab filled. Tabs say which panel; chips say what you picked */
+.tabbar { display: grid; margin: 12px 0 10px; border: 1px solid #6b4f25; border-radius: 5px; overflow: hidden; background: #140d07; box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.tabbar button { min-height: 40px; padding: 6px 2px; border: 0; border-left: 1px solid #3b2a14; background: none; color: var(--muted); font: 700 13px/1.1 var(--body); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tabbar button:first-child { border-left: 0; }
+.tabbar button.on { color: #1a1009; background: linear-gradient(180deg, #f6d27a, #c8902e); text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.tabbar button:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+.ev-panel { display: grid; gap: 8px; align-content: start; }
+.ev-banner { margin-bottom: 10px; }
+/* a festival's runs: one card each, the boss's abilities folded */
+.ev-run { display: grid; gap: 8px; padding: 10px; border: 1px solid #4a3519; border-radius: 5px; background: #1a1109; }
+.ev-run-h { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; }
+.ev-run-h .t { display: grid; gap: 2px; } .ev-run-h b { font: 17px/1.1 var(--display); color: var(--gold); } .ev-run-h small { color: var(--muted); font-size: 12.5px; }
+.ev-run .ai-note { margin: 0; }
+.ev-fold summary { display: flex; justify-content: space-between; align-items: center; padding: 8px 2px; list-style: none; cursor: pointer; font: 700 13.5px var(--body); color: var(--text); border-top: 1px solid #3b2a14; }
+.ev-fold summary::-webkit-details-marker { display: none; }
+.ev-fold[open] summary .nav-arr { transform: rotate(90deg); }
+/* Longnight: tonight's daily as a quest card */
+.ln-tonight { display: grid; gap: 8px; padding: 10px 12px 12px; border: 1px solid #ff9a3a; border-radius: 6px; background: linear-gradient(180deg, rgba(90,52,22,.55), rgba(20,26,48,.75)); box-shadow: 0 0 14px rgba(255,154,58,.18); }
+.ln-tonight.done { border-color: #6fae55; box-shadow: none; }
+.ln-tonight-h { display: grid; grid-template-columns: 40px 1fr 28px; gap: 10px; align-items: center; }
+.ln-tonight-h img { width: 40px; height: 40px; border-radius: 6px; }
+.ln-tonight-h .t { display: grid; gap: 1px; } .ln-tonight-h small { font: 700 11px var(--body); color: #ffb25a; letter-spacing: .04em; } .ln-tonight-h b { font: 19px/1.1 var(--display); color: #fff2d6; }
+.hint-btn { width: 28px; height: 28px; border: 1.5px solid #8a6a36; border-radius: 50%; background: none; color: var(--gold); font: italic 700 14px/1 var(--body); cursor: pointer; }
+.ln-bar, .ln-mini { position: relative; display: block; height: 8px; border-radius: 4px; background: #0c0906; border: 1px solid #4a3519; overflow: hidden; }
+.ln-bar i, .ln-mini i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #c8541a, #ffb24a); }
+.ln-tonight.done .ln-bar i { background: linear-gradient(90deg, #4f8a3a, #9be37a); }
+.ln-mini { display: inline-grid; place-items: center; width: 62px; height: 16px; font: 700 11px/1 var(--body); color: #fff; text-shadow: 0 1px 1px #000; }
+.ln-mini i { opacity: .8; }
+.ln-ready { margin-top: 8px; }
+/* the hearth: a vertical track, a mark per step on one line, "You" where you stand */
+.ln-track { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; }
+.ln-track li { position: relative; display: grid; grid-template-columns: 16px 46px 34px 1fr auto; gap: 8px; align-items: center; min-height: 46px; padding: 4px 0; }
+.ln-track li::before { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: #3b2a14; }
+.ln-track li.got::before { background: #c8902e; }
+.ln-track .mk { position: relative; z-index: 1; width: 12px; height: 12px; margin-left: 2px; transform: rotate(45deg); border: 2px solid #8a6a36; background: #0c0906; }
+.ln-track li.got .mk { border-color: #f0c75e; background: linear-gradient(135deg, #ffe08a, #c8902e); }
+.ln-track .at { font: 700 12px var(--body); color: var(--muted); }
+.ln-track .ic img { width: 34px; height: 34px; border-radius: 5px; }
+.ln-track .t { display: grid; gap: 1px; min-width: 0; } .ln-track .t b { font-size: 14px; } .ln-track .t small { color: var(--muted); font-size: 12px; white-space: normal; }
+.ln-track li:not(.got):not(.you) .t b, .ln-track li:not(.got):not(.you) .ic { opacity: .65; }
+.ln-track li.you { grid-template-columns: 16px 1fr; min-height: 30px; }
+.ln-track li.you .mk { width: 14px; height: 14px; border-radius: 50%; transform: none; margin-left: 1px; border-color: #ffb24a; background: #ffb24a; box-shadow: 0 0 8px rgba(255,178,74,.8); }
+.ln-track li.you b { font: 700 13px var(--body); color: #ffb24a; }
+/* the calendar inside its tab: smaller doors, still four a row */
+.ev-panel .ln-cal { gap: 6px; padding-top: 2px; }
+.ev-panel .ln-door { aspect-ratio: 4 / 5; }
+.ev-panel .ln-door .n { font-size: 17px; }
