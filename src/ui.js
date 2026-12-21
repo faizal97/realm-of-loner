@@ -3369,7 +3369,14 @@
   const invShows = (it) => { const f = ui.invTab || 'all'; return f === 'all' || invKind(it) === f; };
   function invTabs(items) {
     const n = (k) => (k === 'all' ? items.length : items.filter((it) => invKind(it) === k).length);
-    return h('div', { class: 'chips inv-tabs' }, ...INV_TABS.map(([k, l]) => h('button', { class: 'chip' + ((ui.invTab || 'all') === k ? ' gold' : ''), 'aria-pressed': String((ui.invTab || 'all') === k), onclick: () => { ui.invTab = k; ui.bagSel = null; if (ui.sellPick) ui.sellPick = new Set(); ui.sheetFn(); } }, `${l} ${n(k)}`)));
+    // v10.21: the shared tab bar, each tab with its count under the name
+    return h('div', { class: 'tabbar inv-tabs', role: 'tablist', style: { gridTemplateColumns: `repeat(${INV_TABS.length}, 1fr)` } }, ...INV_TABS.map(([k, l]) => h('button', { class: (ui.invTab || 'all') === k ? 'on' : '', role: 'tab', 'aria-selected': String((ui.invTab || 'all') === k), onclick: () => { ui.invTab = k; ui.bagSel = null; if (ui.sellPick) ui.sellPick = new Set(); ui.sheetFn(); } }, l, h('small', { class: 'tnum' }, n(k)))));
+  }
+  // a grid's heading with how full it is: the count and a thin bar that turns red when full
+  function capHead(title, used, cap, hint, extra) {
+    const pct = cap ? Math.min(100, Math.round(100 * used / cap)) : 0;
+    return h('div', { class: 'sec-h cap-h' }, h('span', null, title, extra || null, h('small', { class: 'tnum' + (used >= cap ? ' full' : '') }, ` ${used}/${cap}`)), hint ? h('small', null, hint) : null,
+      h('span', { class: 'cap-bar' + (used >= cap ? ' full' : ''), role: 'progressbar', 'aria-label': `${title}: ${used} of ${cap} slots used` }, h('i', { style: { width: pct + '%' } })));
   }
   // the small grid (#534): 10 to a row on a phone instead of 7, the whole bag on one screen; kept on this device
   const invCompact = () => { try { return localStorage.getItem('azsolo.bagsCompact') === '1'; } catch (e) { return false; } };
@@ -3478,7 +3485,7 @@
       const vendorHereB = D.PLACES[P.place].vendor || D.PLACES[P.place].gearVendor;
       if (ui.sellPick && !vendorHereB) ui.sellPick = null;
       const sellable = (x) => x && G.sellable(x.item);
-      b.append(invTabs(P.bags.map((x) => x.item)));
+      b.append(invTabs(P.bags.map((x) => x.item)), capHead('In your bags', P.bags.length, G.bagCap()));
       b.append(bagGrid((i) => {
         if (ui.sellPick) { if (!sellable(P.bags[i])) return toast(P.bags[i] && P.bags[i].item.lock ? 'Locked. Unlock it to sell.' : 'That cannot be sold.'); if (ui.sellPick.has(i)) ui.sellPick.delete(i); else ui.sellPick.add(i); ui.sheetFn(); return; }
         ui.bagSel = ui.bagSel === i ? null : i; ui.sheetFn();
@@ -4623,18 +4630,18 @@
     openSheet('bank', 'Bank', `${G.bankSlots()} slots · tap to move`, (b, title) => {
       const P = G.S.player; P.bank = P.bank || [];
       // two banks behind one counter (#286): this character's, and the account's that every character shares
-      const tab = (id, label) => h('button', { class: 'chip' + ((ui.bankTab || 'char') === id ? ' gold' : ''), onclick: () => { ui.bankTab = id; ui.sheetFn(); } }, label);
-      b.append(h('div', { class: 'chips' }, tab('char', 'Character'), tab('acct', 'Account')));
+      const tab = (id, label) => h('button', { class: (ui.bankTab || 'char') === id ? 'on' : '', role: 'tab', 'aria-selected': String((ui.bankTab || 'char') === id), onclick: () => { ui.bankTab = id; ui.sheetFn(); } }, label);
+      b.append(h('div', { class: 'tabbar', role: 'tablist', style: { gridTemplateColumns: '1fr 1fr' } }, tab('char', 'This character'), tab('acct', 'Account')));
       b.append(bankTools(ui.bankTab === 'acct'));
       if (ui.bankTab === 'acct') return accountBank(b, title);
       const over = P.bank.length - G.bankSlots(); // rewards and expired auctions are never lost: they may overfill the bank (issue #25)
       title.querySelector('small').textContent = over > 0 ? `${P.bank.length} items in ${G.bankSlots()} slots · ${P.bags.length}/${G.bagCap()} in your bags · tap to move` : `${P.bank.length}/${G.bankSlots()} in the bank · ${P.bags.length}/${G.bagCap()} in your bags · tap to move`;
       if (over > 0) b.append(h('p', { class: 'ai-note', style: { margin: '0 0 6px' } }, `${P.bank.length} items in ${G.bankSlots()} slots: ${over} over from rewards. Take something out to deposit again.`));
-      { const n = P.bankTabs || 0, c = G.BANK_TAB_COST[n]; if (c != null) b.append(h('button', { class: 'btn alt wide', disabled: P.money < c, onclick: () => { G.buyBankTab(); ui.sheetFn(); } }, h('span', { html: `Buy bank tab ${n + 1} (+${G.BANK_TAB} slots) · ` + moneyHtml(c, false, true) }))); } // #506
+      { const n = P.bankTabs || 0, c = G.BANK_TAB_COST[n]; if (c != null) b.append(h('button', { class: 'btn alt wide tool-btn', disabled: P.money < c, onclick: () => { G.buyBankTab(); ui.sheetFn(); } }, h('span', { html: `Buy bank tab ${n + 1} (+${G.BANK_TAB} slots) · ` + moneyHtml(c, false, true) }))); } // #506
       // a grid like the bags (#536), so a whole tab shows at once; the tabs filter both grids
-      b.append(invTabs(P.bank.concat(P.bags).map((x) => x.item)), h('div', { class: 'sec-h' }, 'In the bank', h('small', null, 'tap to take')));
+      b.append(invTabs(P.bank.concat(P.bags).map((x) => x.item)), capHead('In the bank', P.bank.length, G.bankSlots(), 'tap to take'));
       b.append(invGrid(P.bank.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankWithdraw(i); ui.sheetFn(); } })), G.bankSlots(), 'Empty. Keep gear sets, quest leftovers and heirlooms here.'));
-      b.append(h('div', { class: 'sec-h' }, 'Your bags', h('small', null, 'tap to store')));
+      b.append(capHead('Your bags', P.bags.length, G.bagCap(), 'tap to store'));
       b.append(invGrid(P.bags.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankDeposit(i); ui.sheetFn(); } })), G.bagCap(), 'Your bags are empty.'));
     });
   }
@@ -4642,7 +4649,7 @@
   function bankTools(acct) {
     const P = G.S.player, mats = P.bags.filter((x) => x.item.slot === 'mat' && G.stackable(x.item) && !G.isQuestItem(x.item.id) && (!acct || G.abankTakes(x.item))).length;
     const store = () => { const r = acct ? G.abankStoreMats() : G.bankStoreMats(); if (!r.moved) toast(acct ? 'The account bank is full.' : 'Your bank is full.'); else toast(r.left ? `Stored ${r.moved}. ${r.left} didn't fit.` : `Stored ${r.moved}.`, !r.left); ui.sheetFn(); };
-    return h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', disabled: !mats, onclick: store }, mats ? `Store materials (${mats})` : 'No materials to store'),
+    return h('div', { class: 'btn-row tool-row' }, h('button', { class: 'btn alt', disabled: !mats, onclick: store }, mats ? `Store materials (${mats})` : 'No materials to store'),
       acct ? null : h('button', { class: 'btn alt', disabled: (P.bank || []).length < 2, onclick: () => { toast(G.sortBank() ? 'Bank sorted.' : 'Already sorted.', true); ui.sheetFn(); } }, 'Sort bank'));
   }
   // the Account tab: what every character on the account shares (#286); only what you could sell goes in
@@ -4657,9 +4664,9 @@
       let left = g.n;
       do { const n = g.stack ? Math.min(ABANK.STACK, left) : g.n; cells.push({ item: g.item, n, onTap: () => { G.abankWithdraw(g.key, n); ui.sheetFn(); } }); left -= n; } while (g.stack && left > 0);
     }
-    b.append(invTabs(cells.map((c) => c.item).concat(P.bags.map((x) => x.item))), h('div', { class: 'sec-h' }, h('span', null, 'In the account bank', info), h('small', null, 'tap to take')));
+    b.append(invTabs(cells.map((c) => c.item).concat(P.bags.map((x) => x.item))), capHead('In the account bank', used, cap, 'tap to take', info));
     b.append(invGrid(cells, cap, 'Empty. Anything you could sell can go here, for any of your characters to take.'));
-    b.append(h('div', { class: 'sec-h' }, 'Your bags', h('small', null, 'tap to store')));
+    b.append(capHead('Your bags', P.bags.length, G.bagCap(), 'tap to store'));
     // what can't be shared is dimmed, and a tap says why instead of moving it
     b.append(invGrid(P.bags.map((x, i) => { const ok = G.abankTakes(x.item); return { item: x.item, n: x.n, dim: !ok, onTap: () => { if (!ok) return toast(`${x.item.name} can't be shared. Only what you could sell on the auction house goes in.`); G.abankDeposit(i); ui.sheetFn(); } }; }), G.bagCap(), 'Your bags are empty.'));
   }

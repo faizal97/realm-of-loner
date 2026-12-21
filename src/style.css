@@ -1519,3 +1519,28 @@ span.wk-medal img { width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) { .switch i { transition: none; } }
 .set-vol { display: grid; grid-template-columns: 1fr 40px; align-items: center; gap: 8px; margin-top: 4px; } .set-vol.off { opacity: .5; }
 .ab-head h3 { text-align: left; }
+
+/* ---------- item grids (v10.21): bags, bank, account bank, selling. A slot is a socket in a frame; empty ones read
+   as empty sockets, not holes; the filter is the shared tab bar; each grid's heading says how full it is */
+.slot { border-radius: 5px; border: 1px solid #000; background: radial-gradient(circle at 50% 38%, #2a2016, #0e0a06 72%); box-shadow: 0 0 0 1px #4a3a22, inset 0 1px 0 rgba(255,235,190,.06), inset 0 -2px 3px rgba(0,0,0,.6); }
+.slot:not(:has(img)):not(.matslot) { background: radial-gradient(circle at 50% 45%, #17110a, #0a0705 70%); box-shadow: 0 0 0 1px #33271a, inset 0 2px 5px rgba(0,0,0,.85); }
+.slot:not(:has(img)):not(.matslot)::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; border: 1px solid rgba(138,106,54,.14); }
+.slot img { border-radius: 4px; }
+.slot.qb1 { box-shadow: 0 0 0 1px #8a8070, inset 0 -2px 3px rgba(0,0,0,.6); }
+.slot.qb2 { box-shadow: 0 0 0 2px #1eff00, inset 0 0 6px rgba(30,255,0,.18); }
+.slot.qb3 { box-shadow: 0 0 0 2px #0070dd, inset 0 0 6px rgba(0,112,221,.25); }
+.slot.qb4 { box-shadow: 0 0 0 2px #a335ee, inset 0 0 8px rgba(163,53,238,.3), 0 0 6px rgba(163,53,238,.35); }
+.slot.cant { box-shadow: 0 0 0 2px #b3261e, inset 0 0 6px rgba(179,38,30,.25); }
+.slot .cnt { right: 3px; bottom: 1px; padding: 0 2px; border-radius: 3px; background: rgba(0,0,0,.55); }
+.inv-tabs.tabbar { margin: 4px 0 6px; }
+.inv-tabs.tabbar button { display: grid; justify-items: center; gap: 0; min-height: 42px; padding: 4px 2px; }
+.inv-tabs.tabbar button small { font: 700 11px/1 var(--body); opacity: .8; }
+.inv-tabs.tabbar button.on small { opacity: 1; }
+.cap-h { position: relative; padding-bottom: 7px; }
+.cap-h > span:first-child small { margin-left: 2px; color: var(--muted); font: 700 12px var(--body); letter-spacing: 0; text-transform: none; }
+.cap-h > span:first-child small.full { color: #ff6a5a; }
+.cap-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: #1c140b; overflow: hidden; }
+.cap-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8a6a32, #f0c75e); }
+.cap-bar.full i { background: linear-gradient(90deg, #8a2a1e, #ff6a5a); }
+.tool-row .btn { min-height: 38px; padding: 6px 8px; font-size: 13px; }
+.tool-btn { min-height: 38px; padding: 6px 8px; font-size: 13px; margin-top: 6px; }
