@@ -4415,6 +4415,76 @@
         h('p', { class: 'ai-note' }, P.level < 6 ? 'Enemy players start showing up from level 6.' : 'Enemy players appear now and then. Capitals and starting valleys are safe. Honor unlocks PvP titles.'));
     });
   }
+  // ---- Hero → Character (v10.21): your gear around you, as worn, then what it adds up to
+  const DOLL_L = ['chest', 'wrist', 'hands', 'waist'], DOLL_R = ['legs', 'feet', 'back', 'finger'], DOLL_B = ['weapon', 'ranged'];
+  function gearTap(slot) {
+    const P = G.S.player, it = P.equip[slot]; if (!it) return toast(`${D.SLOT_LABEL[slot]}: nothing worn. Better gear comes from quests, dungeons and vendors.`);
+    showDialog(itemTip(it, h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: 'btn alt', onclick: () => { G.unequip(slot); closeDialog(); ui.sheetFn(); } }, 'Unequip'), h('button', { class: 'btn alt', onclick: () => { const on = !it.lock; G.setLock('equip', slot, on); toast(on ? 'Locked.' : 'Unlocked.'); closeDialog(); ui.sheetFn(); } }, it.lock ? 'Unlock' : 'Lock'), canUpgrade(it) ? h('button', { class: 'btn', onclick: () => { closeDialog(); upgradeDialog({ slot }); } }, 'Upgrade') : null, canReforge(it) ? h('button', { class: 'btn alt', onclick: () => { closeDialog(); reforgeDialog({ slot }); } }, 'Reforge') : null)), true);
+  }
+  function dollSlot(slot, P, cap, better) {
+    const it = P.equip[slot], ip = cap && it ? G.itemPower(it) : null;
+    return h('button', { class: 'doll-slot' + (it ? ' q' + it.q : ' empty'), 'aria-label': `${D.SLOT_LABEL[slot]}: ${it ? it.name : 'empty'}${better ? ', a better item is in your bags' : ''}`, onclick: () => gearTap(slot) },
+      it ? img(art('icon', it.icon)) : h('span', { class: 'doll-empty' }, D.SLOT_LABEL[slot].replace('Main Hand', 'Main')),
+      ip != null ? h('span', { class: 'doll-ip tnum' }, ip) : null,
+      it && it.lock ? h('span', { class: 'doll-lock', 'aria-hidden': 'true' }, '🔒') : null,
+      better ? h('span', { class: 'doll-up', 'aria-hidden': 'true' }, '▲') : null);
+  }
+  function heroCharacter(b, P, st, v, need) {
+    const cap = P.level >= D.LEVEL_CAP, avg = avgItemPower(P), better = new Set((P.bags || []).filter((it) => it && D.GEAR_SLOTS.includes(it.slot) && G.isUpgrade(it)).map((it) => it.slot));
+    const col = (slots) => h('div', { class: 'doll-col' }, ...slots.map((s) => dollSlot(s, P, cap, better.has(s))));
+    const pl = D.PLACES[P.place], res = D.CLASSES[P.cls].resource, resName = res === 'mana' ? 'Mana' : res === 'rage' ? 'Rage' : 'Energy';
+    // the paper doll: four slots each side of you, standing where you are; the weapons below
+    b.append(h('div', { class: 'doll' }, stageEl(pl, looks(P)), col(DOLL_L), col(DOLL_R),
+      h('div', { class: 'doll-head' }, cap && avg != null
+        ? h('button', { class: 'doll-power', 'aria-label': `Item Power ${avg}. About Item Power`, onclick: () => toast(ITEM_POWER_HELP, true) }, h('small', null, 'Item Power ⓘ'), h('b', { class: 'tnum' }, avg))
+        : h('div', { class: 'doll-power' }, h('small', null, `Experience to level ${P.level + 1}`), h('b', { class: 'tnum' }, `${Math.floor(100 * P.xp / need)}%`), h('span', { class: 'doll-xp', role: 'progressbar', 'aria-label': `Experience ${P.xp}/${need}` }, h('i', { style: { width: Math.floor(100 * P.xp / need) + '%' } })))),
+      h('div', { class: 'doll-bottom' }, ...DOLL_B.map((s) => dollSlot(s, P, cap, better.has(s))))));
+    b.append(h('p', { class: 'ai-note doll-note' }, better.size ? '▲ A better item for that slot is in your bags. Tap a slot to inspect it.' : cap ? 'The number on a slot is its Item Power. Tap a slot to inspect it.' : 'Tap a slot to inspect it.'));
+    const lockable = D.GEAR_SLOTS.some((s) => P.equip[s] && !P.equip[s].lock); // one tap locks a whole set (#557)
+    b.append(h('div', { class: 'btn-row' }, lockable ? h('button', { class: 'btn alt', onclick: () => { const n = G.lockWorn(); toast(`Locked ${n} worn item${n === 1 ? '' : 's'}.`); ui.sheetFn(); } }, 'Lock worn gear') : null, h('button', { class: 'btn alt', onclick: () => openWardrobe() }, 'Wardrobe')));
+    // role (what upgrade arrows judge by, #598) and mount: one row each
+    const roles = G.roles(), busy = G.S.queue ? 'leave the queue to change it' : G.S.run ? 'change it after this run' : null, rr = h('div', { class: 'chips' });
+    for (const r of roles) rr.append(roles.length > 1 ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), disabled: !!busy, onclick: () => { G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r) : h('span', { class: 'chip gold' }, ROLE_NAME[r] || r));
+    b.append(h('div', { class: 'sec-h' }, 'Role', h('small', null, roles.length > 1 && busy ? busy : 'upgrade arrows judge gear for it')), rr);
+    if (P.riding) b.append(h('div', { class: 'list' }, h('button', { class: 'row nav', onclick: mountDialog },
+      h('div', { class: 'ic' }, P.mount ? img(art('icon', 'mount_' + P.mount)) : img(art('icon', 'journal'))),
+      h('div', { class: 't' }, h('b', null, P.mount ? D.MOUNTS[P.mount].name : 'On foot'), h('small', null, P.mount ? `Mount · roads ${Math.round((1 - G.rideSpeed()) * 100)}% faster` : `Mount · ${(P.mounts || []).length} to choose from`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')))));
+    // stats: the ones your role's upgrades value most are marked
+    const w = G.statWeights(P.cls, G.role()), key = (k) => (w[k] || 0) >= 1.4, row = (label, val, k) => h('div', { class: k && key(k) ? 'key' : '' }, h('span', null, label), h('b', { class: 'tnum' }, val));
+    const caster = (w.sp || 0) > 0 && (w.sp || 0) >= (w.dps || 0) / 3;
+    b.append(h('div', { class: 'sec-h' }, 'Stats', h('small', null, `◆ most valued for ${(ROLE_NAME[G.role()] || G.role()).toLowerCase()}`)),
+      h('div', { class: 'stats hero-vitals' }, row('Health', v.maxHp), row(resName, Math.round(v.maxRes))),
+      h('div', { class: 'stats hero-stats' }, row('Strength', st.str, 'str'), row('Agility', st.agi, 'agi'), row('Stamina', st.sta, 'sta'), row('Intellect', st.int, 'int'), row('Spirit', st.spi, 'spi'), row('Armor', st.armor),
+        caster ? row('Spell Power', st.sp, 'sp') : row('Attack Power', Math.round(st.apTotal)), caster && st.apTotal > 0 && (w.dps || 0) >= 1 ? row('Attack Power', Math.round(st.apTotal)) : !caster && st.sp > 0 ? row('Spell Power', st.sp, 'sp') : null,
+        row('Crit', st.crit.toFixed(1) + '%'), row('Dodge', st.dodgeTotal.toFixed(1) + '%')));
+    // the Effects you wear (#23, design §3): each counts once, from its strongest copy; only shown when you wear one
+    const fx = E.itemEffects(P), keys = Object.keys(fx).filter((k) => D.EFFECTS[k]);
+    if (keys.length) {
+      const list = h('div', { class: 'list' }); // full-width rows: an effect's rule is a sentence, not a name
+      for (const k of keys) {
+        const F = D.EFFECTS[k], e = fx[k], on = D.GEAR_SLOTS.map((sl) => P.equip[sl]).filter((x) => x && x.effect === k), src = on.find((x) => x.name === e.item) || on[0];
+        list.append(h('button', { class: 'row', onclick: () => src && showItem(src) },
+          h('div', { class: 'ic' }, img(art('icon', F.icon))),
+          h('div', { class: 't' }, h('b', { class: 'eff' }, F.name), h('small', { style: { whiteSpace: 'normal' } }, F.desc(e.lvl, e.f)), h('small', { style: { whiteSpace: 'normal' } }, on.length > 1 ? `From ${e.item} · on ${on.length} items, it counts once` : `From ${e.item}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›'))));
+      }
+      b.append(h('div', { class: 'sec-h' }, 'Effects', h('small', null, keys.length === 1 ? '1 effect' : `${keys.length} effects`)), list);
+    }
+    // the record: progress and counters, apart from the stats
+    b.append(h('div', { class: 'sec-h' }, 'Record'), h('div', { class: 'stats' },
+      cap ? null : row('Experience', `${P.xp}/${need}`), cap ? null : row('Rested', Math.round(P.rested)),
+      h('div', null, h('span', null, 'Money'), h('b', { html: moneyHtml(P.money) })),
+      D.PREPATCH && D.PREPATCH.live ? row('Torn debt notes', G.debtNotesText()) : null,
+      row('Played', fmtTime(P.played * 1000)), row('Kills', P.kills), row('Deaths', P.deaths), G.renown() ? row('Renown', G.renown()) : null)); // #504
+  }
+  // the mount and its tint, picked in a dialog so the sheet stays short however many mounts you own
+  function mountDialog() {
+    const P = G.S.player, pick = (fn) => () => { fn(); closeDialog(); ui.sheetFn(); };
+    const row = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!P.mount ? ' gold' : ''), onclick: pick(() => G.setMount(null)) }, 'On foot'));
+    for (const k of (P.mounts || [])) row.append(h('button', { class: 'chip' + (P.mount === k ? ' gold' : ''), onclick: pick(() => G.setMount(k)) }, img(art('icon', 'mount_' + k)), ' ', D.MOUNTS[k].name));
+    const kids = [h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'), h('h3', null, 'Mount'), row];
+    if (G.mountTints() || G.isFounder()) { const tr = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!P.mountTint ? ' gold' : ''), onclick: pick(() => G.setMountTint(0)) }, 'Own colour')); if (G.isFounder()) tr.append(h('button', { class: 'chip' + (P.mountTint === 'founder' ? ' gold' : ''), onclick: pick(() => G.setMountTint('founder')) }, 'Founder gold')); for (let n = 1; n <= G.mountTints(); n++) tr.append(h('button', { class: 'chip' + (P.mountTint === n ? ' gold' : ''), onclick: pick(() => G.setMountTint(n)) }, `Tint ${n}`)); kids.push(h('div', { class: 'sec-h' }, 'Tint', h('small', null, G.mountTints() ? `from Renown: ${G.mountTints()}` : 'Founder')), tr); } // #504
+    showDialog(kids, true);
+  }
   function openHero(tab) {
     if (tab && typeof tab === 'string') ui.heroTab = tab;
     ui.heroTab = ui.heroTab || 'char';
@@ -4423,62 +4493,13 @@
       const need = D.XP_TO_LEVEL[P.level];
       const tp = G.talentPoints(P);
       // four pinned tabs instead of one long page; a dot marks unspent talent points
-      const tabs = h('div', { class: 'tabs' });
-      for (const [k, label, dot] of [['char', 'Character'], ['abil', 'Abilities', tp.free > 0], ['journey', 'Journey', loreUnread() > 0], ['settings', 'Settings']])
-        tabs.append(h('button', { class: ui.heroTab === k ? 'on' : '', onclick: () => { ui.heroTab = k; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, label, dot ? h('span', { class: 'tab-dot' }) : null));
+      const TABS = [['char', 'Character'], ['abil', 'Abilities', tp.free > 0], ['journey', 'Journey', loreUnread() > 0], ['settings', 'Settings']];
+      const tabs = h('div', { class: 'tabbar', role: 'tablist', style: { gridTemplateColumns: `repeat(${TABS.length}, 1fr)` } });
+      for (const [k, label, dot] of TABS)
+        tabs.append(h('button', { class: ui.heroTab === k ? 'on' : '', role: 'tab', 'aria-selected': String(ui.heroTab === k), onclick: () => { ui.heroTab = k; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, label, dot ? h('span', { class: 'tab-dot' }) : null));
       b.append(h('div', { class: 'sheet-stick' }, tabs));
-      if (ui.heroTab === 'char') {
-        b.append(h('div', { class: 'hero-top' }, sealed(img(art('hero', looks(P))), P.cls),
-          h('div', { class: 'stats' },
-            ...[['Health', v.maxHp], [D.CLASSES[P.cls].resource === 'mana' ? 'Mana' : D.CLASSES[P.cls].resource === 'rage' ? 'Rage' : 'Energy', Math.round(v.maxRes)], ['Strength', st.str], ['Agility', st.agi], ['Stamina', st.sta], ['Intellect', st.int], ['Spirit', st.spi], ['Armor', st.armor], ['Attack Power', Math.round(st.apTotal)], ['Spell Power', st.sp], ['Crit', st.crit.toFixed(1) + '%'], ['Dodge', st.dodgeTotal.toFixed(1) + '%']]
-              .map(([k, val]) => h('div', null, h('span', null, k), h('b', { class: 'tnum' }, val))))));
-        b.append(h('div', { class: 'stats' },
-          h('div', null, h('span', null, 'Experience'), h('b', { class: 'tnum' }, P.level >= D.LEVEL_CAP ? 'Max level' : `${P.xp}/${need}`)),
-          avgItemPower(P) != null ? h('div', { role: 'button', tabindex: '0', style: { cursor: 'pointer' }, 'aria-label': 'About Item Power', onclick: () => toast(ITEM_POWER_HELP, true) }, h('span', null, 'Item Power ⓘ'), h('b', { class: 'tnum' }, String(avgItemPower(P)))) : null, /* the average of worn level-57+ gear */
-          h('div', null, h('span', null, 'Rested'), h('b', { class: 'tnum' }, P.level >= D.LEVEL_CAP ? '-' : Math.round(P.rested))),
-          h('div', null, h('span', null, 'Money'), h('b', { html: moneyHtml(P.money) })),
-          D.PREPATCH && D.PREPATCH.live ? h('div', null, h('span', null, 'Torn debt notes'), h('b', { class: 'tnum' }, G.debtNotesText())) : null,
-          h('div', null, h('span', null, 'Played'), h('b', { class: 'tnum' }, fmtTime(P.played * 1000))),
-          h('div', null, h('span', null, 'Kills'), h('b', { class: 'tnum' }, P.kills)),
-          h('div', null, h('span', null, 'Deaths'), h('b', { class: 'tnum' }, P.deaths)), G.renown() ? h('div', null, h('span', null, 'Renown'), h('b', { class: 'tnum' }, G.renown())) : null)); // #504
-        if (P.riding) {
-          const row = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!P.mount ? ' gold' : ''), onclick: () => { G.setMount(null); ui.sheetFn(); } }, 'On foot'));
-          for (const k of (P.mounts || [])) row.append(h('button', { class: 'chip' + (P.mount === k ? ' gold' : ''), onclick: () => { G.setMount(k); ui.sheetFn(); } }, img(art('icon', 'mount_' + k)), ' ', D.MOUNTS[k].name));
-          b.append(h('div', { class: 'sec-h' }, 'Mount', h('small', null, P.mount ? `roads are ${Math.round((1 - G.rideSpeed()) * 100)}% faster` : 'walking')), row);
-          if (G.mountTints() || G.isFounder()) { const tr = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!P.mountTint ? ' gold' : ''), onclick: () => { G.setMountTint(0); ui.sheetFn(); } }, 'Own colour')); if (G.isFounder()) tr.append(h('button', { class: 'chip' + (P.mountTint === 'founder' ? ' gold' : ''), onclick: () => { G.setMountTint('founder'); ui.sheetFn(); } }, 'Founder gold')); for (let n = 1; n <= G.mountTints(); n++) tr.append(h('button', { class: 'chip' + (P.mountTint === n ? ' gold' : ''), onclick: () => { G.setMountTint(n); ui.sheetFn(); } }, `Tint ${n}`)); b.append(h('div', { class: 'sec-h' }, 'Mount tint', h('small', null, G.mountTints() ? `from Renown: ${G.mountTints()}` : 'Founder')), tr); } // #504
-        }
-        { /* #598: the role that upgrade arrows judge by, changeable here as well as in Social → Groups */
-          const roles = G.roles(), busy = G.S.queue ? 'leave the queue to change it' : G.S.run ? 'change it after this run' : null;
-          const rr = h('div', { class: 'chips' });
-          for (const r of roles) rr.append(roles.length > 1 ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), disabled: !!busy, onclick: () => { G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r) : h('span', { class: 'chip gold' }, ROLE_NAME[r] || r));
-          b.append(h('div', { class: 'sec-h' }, 'Role', h('small', null, roles.length > 1 && busy ? busy : 'upgrade arrows judge gear for it')), rr);
-        }
-        b.append(h('div', { class: 'sec-h' }, 'Equipment', h('small', null, 'tap to inspect')));
-        const gear = h('div', { class: 'gear' });
-        for (const slot of D.GEAR_SLOTS) {
-          const it = P.equip[slot];
-          gear.append(h('button', { class: 'row' + (it ? '' : ' off'), onclick: () => { if (it) showDialog(itemTip(it, h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: 'btn alt', onclick: () => { G.unequip(slot); closeDialog(); ui.sheetFn(); } }, 'Unequip'), h('button', { class: 'btn alt', onclick: () => { const on = !it.lock; G.setLock('equip', slot, on); toast(on ? 'Locked.' : 'Unlocked.'); closeDialog(); ui.sheetFn(); } }, it.lock ? 'Unlock' : 'Lock'), canUpgrade(it) ? h('button', { class: 'btn', onclick: () => { closeDialog(); upgradeDialog({ slot }); } }, 'Upgrade') : null, canReforge(it) ? h('button', { class: 'btn alt', onclick: () => { closeDialog(); reforgeDialog({ slot }); } }, 'Reforge') : null)), true); } },
-            h('div', { class: 'ic' }, it ? img(art('icon', it.icon)) : ''),
-            h('div', { class: 't' }, h('b', { class: it ? 'q' + it.q : '' }, it ? it.name : 'Empty', it ? finName(it) : null, it && it.lock ? h('span', { class: 'lockm-i', 'aria-label': 'Locked' }, ' 🔒') : null), h('small', null, D.SLOT_LABEL[slot])), h('div')));
-        }
-        b.append(gear);
-        // one tap locks a whole set (#557): wear it, lock it; locked pieces are never sold, thrown away or auctioned
-        if (D.GEAR_SLOTS.some((s) => P.equip[s] && !P.equip[s].lock)) b.append(h('button', { class: 'btn alt wide', onclick: () => { const n = G.lockWorn(); toast(`Locked ${n} worn item${n === 1 ? '' : 's'}.`); ui.sheetFn(); } }, 'Lock worn gear'));
-        // the Effects you wear (#23, design §3): each counts once, from its strongest copy; only shown when you wear one
-        const fx = E.itemEffects(P), keys = Object.keys(fx).filter((k) => D.EFFECTS[k]);
-        if (keys.length) {
-          b.append(h('div', { class: 'sec-h' }, 'Effects', h('small', null, keys.length === 1 ? '1 effect' : `${keys.length} effects`)));
-          const list = h('div', { class: 'list' }); // full-width rows: an effect's rule is a sentence, not a name
-          for (const k of keys) {
-            const F = D.EFFECTS[k], e = fx[k], on = D.GEAR_SLOTS.map((sl) => P.equip[sl]).filter((x) => x && x.effect === k), src = on.find((x) => x.name === e.item) || on[0];
-            list.append(h('button', { class: 'row', onclick: () => src && showItem(src) },
-              h('div', { class: 'ic' }, img(art('icon', F.icon))),
-              h('div', { class: 't' }, h('b', { class: 'eff' }, F.name), h('small', { style: { whiteSpace: 'normal' } }, F.desc(e.lvl, e.f)), h('small', { style: { whiteSpace: 'normal' } }, on.length > 1 ? `From ${e.item} · on ${on.length} items, it counts once` : `From ${e.item}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›'))));
-          }
-          b.append(list);
-        }
-        b.append(h('button', { class: 'btn wide alt', style: { marginTop: '8px' }, onclick: () => openWardrobe() }, 'Wardrobe'));
-      } else if (ui.heroTab === 'abil') {
+      if (ui.heroTab === 'char') heroCharacter(b, P, st, v, need);
+      else if (ui.heroTab === 'abil') {
         b.append(h('button', { class: 'btn wide' + (tp.free ? '' : ' alt'), onclick: () => openTalents() }, P.level < D.TALENT_START ? `Talents (from level ${D.TALENT_START})` : tp.free ? `Talents · ${tp.free} point${tp.free > 1 ? 's' : ''} to spend` : `Talents · ${tp.spent} spent`));
         b.append(h('button', { class: 'btn wide alt', onclick: () => openProfessions() }, G.knownProfIds().length ? 'Professions · ' + G.knownProfIds().map((k) => `${D.PROFESSIONS[k].name} ${G.profs()[k].skill}`).join(', ') : 'Professions (learn from a trainer in a city)'));
         b.append(h('button', { class: 'btn wide alt', onclick: () => openBarEditor() }, 'Arrange action bar'));

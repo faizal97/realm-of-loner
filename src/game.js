@@ -515,6 +515,7 @@
     paladin: { tank: { str: 1.3, agi: 0.5, sta: 2.2, int: 0.7, spi: 0.3, armor: 0.14, sp: 0.6, dps: 2 },
       healer: { str: 0.1, agi: 0.1, sta: 1, int: 1.9, spi: 1.5, armor: 0.03, sp: 1.6, dps: 0.2 } },
     shaman: { healer: { str: 0.1, agi: 0.1, sta: 1, int: 1.9, spi: 1.5, armor: 0.03, sp: 1.6, dps: 0.2 } } };
+  G.statWeights = (cls, role) => (ROLE_W[cls] && ROLE_W[cls][role]) || W[cls]; // what upgrade arrows value, for the Hero sheet's key stats
   G.itemScore = function (it, cls, role) {
     if (!it) return 0;
     const w = (ROLE_W[cls] && ROLE_W[cls][role]) || W[cls];

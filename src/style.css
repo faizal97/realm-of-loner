@@ -1440,3 +1440,34 @@ span.wk-medal img { width: 100%; height: 100%; }
 .ev-panel .ln-cal { gap: 6px; padding-top: 2px; }
 .ev-panel .ln-door { aspect-ratio: 4 / 5; }
 .ev-panel .ln-door .n { font-size: 17px; }
+
+/* ---------- Hero → Character (v10.21): the paper doll. You stand where you are; your gear frames you */
+.sheet-stick .tabbar { margin: 0 0 4px; }
+.doll { position: relative; display: grid; grid-template-columns: 58px 1fr 58px; grid-template-rows: auto auto; gap: 0 6px; margin: 4px -16px 0; padding: 10px 10px 8px; background: #0b0805; border-block: 1px solid #8a6a32; overflow: hidden; }
+.doll > .stage { position: absolute; inset: 0; height: auto; margin: 0; border: 0; }
+.doll > .stage .stage-bg { opacity: .55; }
+.doll > .stage .stage-shade { background: linear-gradient(90deg, rgba(8,6,4,.9), rgba(8,6,4,.2) 24%, rgba(8,6,4,.2) 76%, rgba(8,6,4,.9)), linear-gradient(to bottom, transparent 55%, rgba(8,6,4,.92) 86%); }
+.doll > .stage .stage-hero { bottom: 124px; height: 54%; }
+.doll > .stage .stage-ground { bottom: 132px; }
+.doll-col { position: relative; z-index: 1; display: grid; gap: 8px; align-content: start; grid-row: 1; }
+.doll-col:nth-of-type(2) { grid-column: 1; } .doll-col:nth-of-type(3) { grid-column: 3; }
+.doll-slot { position: relative; width: 58px; height: 58px; padding: 4px; border: 2px solid #4a3a22; border-radius: 6px; background: radial-gradient(circle at 50% 35%, #2a2016, #120c07); box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), 0 2px 4px rgba(0,0,0,.6); cursor: pointer; }
+.doll-slot img { width: 100%; height: 100%; border-radius: 3px; display: block; }
+.doll-slot.q1 { border-color: #cfc6b4; } .doll-slot.q2 { border-color: var(--q2); } .doll-slot.q3 { border-color: var(--q3); } .doll-slot.q4 { border-color: var(--q4); box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), 0 0 8px rgba(163,53,238,.55); }
+.doll-slot.empty { border-style: dashed; border-color: #3b2d18; background: rgba(18,12,7,.75); }
+.doll-empty { display: grid; place-items: center; height: 100%; font: 700 11px/1.1 var(--body); color: #7a6648; text-align: center; }
+.doll-ip { position: absolute; right: -3px; bottom: -3px; min-width: 22px; padding: 1px 3px; border-radius: 3px; background: #0b0805; border: 1px solid #6b4f25; font: 700 11px/1.15 var(--body); color: #f0d79a; text-align: center; }
+.doll-up { position: absolute; left: -3px; top: -4px; font: 900 13px/1 var(--body); color: #2dff2d; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.doll-lock { position: absolute; left: 1px; bottom: 0; font-size: 10px; }
+.doll-head { position: relative; z-index: 1; grid-column: 2; grid-row: 1; align-self: end; justify-self: center; margin-bottom: -2px; }
+.doll-power { display: grid; justify-items: center; gap: 0; min-width: 120px; padding: 4px 12px 6px; border: 0; background: none; color: var(--text); text-shadow: 0 1px 3px #000; }
+.doll-power small { font: 700 12px var(--body); color: #b8a27a; }
+.doll-power b { font: 30px/1 var(--display); color: var(--gold); }
+.doll-xp { position: relative; display: block; width: 110px; height: 6px; margin-top: 4px; border-radius: 3px; background: #0c0906; border: 1px solid #4a3519; overflow: hidden; }
+.doll-xp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #6a3fb5, #b48cff); }
+.doll-bottom { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+.doll-note { margin: 6px 0 8px; text-align: center; }
+.hero-vitals { margin-bottom: 6px; }
+.hero-vitals b { color: #fff2d6; }
+.stats div.key span { color: var(--gold); }
+.stats div.key span::after { content: ' ◆'; font-size: 10px; }
