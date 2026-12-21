@@ -4523,6 +4523,7 @@
   // moves mid-week, a dungeon added later joins its band from the week after its `since`). Its speed and flawless
   // rewards pay FD_MULT, and the first clear of one in the bonus week pays FD_MARKS (at 60) or gold and a green.
   G.FD_BANDS = [22, 33, 51]; G.FD_MULT = 1.5; G.FD_MARKS = 15; G.FD_START = '2026-11-07';
+  G.FD_WEEKLY = '2026-12-05'; // from this Saturday the banner (and so the bonus) comes by itself every week; before it, D.WEEK carried it by hand
   G.dungeonActs = () => Object.keys(D.ACTIVITIES).filter((k) => { const A = D.ACTIVITIES[k], Dg = A.dungeon && D.DUNGEONS[A.dungeon]; return Dg && !Dg.raid && !A.event && !A.worldBoss && !A.needQuest; });
   const fdBand = (lvl) => G.FD_BANDS.filter((b) => lvl >= b).length;
   G.featuredDungeons = function (date) {
@@ -5598,6 +5599,12 @@
     const order = { now: 0, new: 1, soon: 2 };
     const own = (D.WEEK || []).filter((b) => wkDay(b.from) <= d && d <= wkDay(b.to, true)).sort((a, b) => order[a.kind] - order[b.kind]);
     out.push(...own); // what we wrote for this week first: it's what the sheet is for (new content on the first screen)
+    { const sat = saturdayOf(d); // Featured Dungeons: its own banner every week from FD_WEEKLY, by itself, so the bonus can't lapse
+      if (dayNum(sat) >= sinceDay(G.FD_WEEKLY)) { const fri = new Date(sat); fri.setDate(fri.getDate() + 6); fri.setHours(23, 59, 59, 999); /* its Friday, all of it */
+        out.push({ id: 'fd_' + dayNum(sat), kind: 'now', bonus: 'featured_dungeons', title: 'Featured Dungeons', to: fri,
+          art: ['banner', 'featured_dungeons'], artHorde: ['banner', 'featured_dungeons_h'],
+          text: [`One old dungeon for every level range, a new set each Saturday. Speed and no-wipe rewards pay \u00d7${G.FD_MULT} there, and your first clear of one this week pays a bonus.`],
+          steps: [{ text: 'Clear a featured dungeon this week', check: ['featured_dungeon', 1], go: 'lfg:dungeon' }] }); } }
     { const fr = G.S && G.S.player.level >= D.LEVEL_CAP && G.featuredRaid(d); // the featured raid (#541): its own banner, every week, by itself
       if (fr) { const A = D.ACTIVITIES[fr], end = new Date(d.getFullYear(), d.getMonth(), d.getDate()); end.setDate(end.getDate() + (7 - end.getDay()) % 7); // its Sunday
         out.push({ id: 'raid_' + fr + '_' + dayNum(end), kind: 'now', title: `Featured raid: ${A.name}`, art: ['banner', 'raid_' + fr], artHorde: ['banner', 'raid_' + fr + '_h'], to: end,

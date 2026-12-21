@@ -18,26 +18,6 @@
 (function (root) {
   const D = root.D;
   D.WEEK = [
-    // ---- the week of 28 November
-    {
-      id: 'featured_dungeons_2026_11_28', kind: 'now', from: '2026-11-28', to: '2026-12-04', bonus: 'featured_dungeons',
-      art: ['banner', 'featured_dungeons'], artHorde: ['banner', 'featured_dungeons_h'],
-      title: 'Featured Dungeons',
-      text: [
-        'A new set: one old dungeon for every level range. Speed and no-wipe rewards pay ×1.5 there, and your first clear of one this week pays a bonus.',
-      ],
-      steps: [
-        { text: 'Clear a featured dungeon this week', check: ['featured_dungeon', 1], go: 'lfg:dungeon' },
-      ],
-    },
-    {
-      id: 'faire_soon_2026_11_28', kind: 'soon', from: '2026-11-28', to: '2026-12-04', /* no date until it is built */
-      art: ['banner', 'faire'],
-      title: 'The Faire',
-      text: [
-        "A week of games at every inn: Liar's dice against the realm's players, with tickets, prizes and new looks.",
-      ],
-      steps: [],
-    },
+    // Featured Dungeons needs no entry here since 5 December: G.weekBanners adds it every week (G.FD_WEEKLY)
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

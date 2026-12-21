@@ -42,11 +42,17 @@ test('steps tick from real progress; a tip is not counted', () => {
   assert.deepStrictEqual(G.weekProgress([{ steps }]), { n: 3, of: 4 });
 });
 
-test("this week's real banners are valid and on all week", () => {
+test("this week's real banners are valid; Featured Dungeons comes by itself every week from 5 December", () => {
   character(30);
-  assert.deepStrictEqual(ids('2026-11-28'), ['featured_dungeons_2026_11_28', 'faire_soon_2026_11_28']);
-  assert.deepStrictEqual(ids('2026-12-04'), ids('2026-11-28'), 'the whole week');
   for (const b of D.WEEK) for (const st of b.steps) if (st.check) assert.ok(G.WEEK_CHECKS[st.check[0]], st.check[0]);
+  const fd = (d) => G.weekBanners(at(d)).filter((b) => b.bonus === 'featured_dungeons').map((b) => b.id);
+  assert.deepStrictEqual(fd('2026-12-04'), [], 'before G.FD_WEEKLY it was a hand-written entry, now gone');
+  assert.strictEqual(fd('2026-12-05').length, 1, 'its first Saturday');
+  assert.deepStrictEqual(fd('2026-12-11'), fd('2026-12-05'), 'the same banner Saturday to Friday');
+  assert.notDeepStrictEqual(fd('2026-12-12'), fd('2026-12-05'), 'a new one (unseen again) each Saturday');
+  assert.strictEqual(fd('2027-06-19').length, 1, 'and it never runs out (it lapsed on 5 December when it was written by hand)');
+  const b = G.weekBanners(at('2026-12-22')).find((x) => x.bonus === 'featured_dungeons');
+  assert.strictEqual(b.to.getDate(), 25, 'it ends on its Friday'); assert.ok(b.steps.every((st) => G.WEEK_CHECKS[st.check[0]]));
 });
 
 test('featured dungeons: one per level band, the same all week, a new set on Saturday, only while its banner is on', () => {
@@ -56,13 +62,13 @@ test('featured dungeons: one per level band, the same all week, a new set on Sat
   assert.notDeepStrictEqual(wk('2026-11-13'), wk('2026-11-14'), 'Saturday: a new set');
   assert.strictEqual(wk('2026-11-09').length, G.FD_BANDS.length + 1);
   for (const k of wk('2026-11-09')) assert.ok(!D.DUNGEONS[D.ACTIVITIES[k].dungeon].raid);
-  assert.ok(G.featuredDungeonsOn(at('2026-11-28'))); assert.ok(G.featuredDungeonsOn(at('2026-12-04'))); assert.ok(!G.featuredDungeonsOn(at('2026-12-05')), 'no banner, no bonus');
-  const mine = G.featuredDungeonFor(30, at('2026-11-30')), A = D.ACTIVITIES[mine];
+  assert.ok(!G.featuredDungeonsOn(at('2026-12-04')), 'no banner, no bonus'); assert.ok(G.featuredDungeonsOn(at('2026-12-05'))); assert.ok(G.featuredDungeonsOn(at('2026-12-22')));
+  const mine = G.featuredDungeonFor(30, at('2026-12-14')), A = D.ACTIVITIES[mine];
   assert.ok(A.minLvl >= 22 && A.minLvl < 33, 'level 30 gets the 22–32 band');
 });
 
 test('a featured dungeon pays ×1.5 for speed and no wipes, and a bonus on the first clear of the week only', () => {
-  const realNow = Date.now; Date.now = () => at('2026-11-30').getTime();
+  const realNow = Date.now; Date.now = () => at('2026-12-14').getTime();
   try {
     const { S, P } = character(30); const act = G.featuredDungeonFor(30);
     assert.ok(act && G.isFeaturedDungeon(act));

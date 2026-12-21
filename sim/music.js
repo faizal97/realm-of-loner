@@ -1,6 +1,9 @@
 // Music (v10.8): every place plays the track meant for it, and a track that is not approved yet falls back to the
 // music it had before (so nothing changes until it ships). node sim/music.js
 require('./_seed.js'); // seeded (#125): the same commit always gives the same result; SEED=n picks other dice
+// an ordinary day (no festival): Longnight's music stage (22 Dec to 4 Jan) puts its theme in the festival towns, which
+// broke this sim on the day it began; the festival's own check is at the end, on its own date
+const REAL_NOW = Date.now, PLAIN_DAY = new Date('2026-11-10T12:00:00').getTime(); Date.now = () => PLAIN_DAY;
 globalThis.localStorage = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; })();
 require('../src/data.js'); require('../src/engine.js'); require('../src/bots.js'); require('../src/game.js');
 const { G, D } = globalThis;
@@ -46,5 +49,13 @@ for (const [dg, Dg] of Object.entries(D.DUNGEONS)) {
   const act = Object.keys(D.ACTIVITIES).find((a) => D.ACTIVITIES[a].dungeon === dg);
   if (act) { at('stormwind'); S.run = { act }; check(G.musicFor(all) === Dg.music, `a run in ${Dg.name} plays ${G.musicFor(all)}`); check(G.musicFor(old) === 'dungeon', `${Dg.name} before approval keeps the dungeon loop`); }
 }
+// during Longnight's music stage the festival towns play its theme, and a town without its keeper keeps its own
+Date.now = () => new Date('2026-12-22T12:00:00').getTime();
+{ const towns = Object.keys(D.PLACES).filter((k) => { at(k); return G.lnTown(k); }), plain = Object.keys(expect).find((k) => { at(k); return !G.lnTown(k); });
+  check(G.lnOn() && G.lnStage() >= 2, 'Longnight is in its music stage on 22 December');
+  check(towns.length > 0, 'Longnight has festival towns');
+  for (const k of towns) { at(k); check(G.musicFor(all) === D.EVENTS.longnight.music, `${k} plays ${G.musicFor(all)} during Longnight, not its theme`); }
+  if (plain) { at(plain); check(G.musicFor(all) === expect[plain], `${plain} (no Longnight keeper) should keep ${expect[plain]}, plays ${G.musicFor(all)}`); } }
+Date.now = REAL_NOW;
 console.log(`music: ${ok}/${ok + bad} checks pass`);
 process.exitCode = bad ? 1 : 0;
