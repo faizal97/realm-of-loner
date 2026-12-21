@@ -6,6 +6,7 @@ const assert = require('node:assert');
 const { G, D, character } = require('./world');
 
 const at = (s) => new Date(s + 'T12:00:00');
+require('../src/art_banners.js'); const ART_KEYS = new Set(globalThis.ART.bannerKeys); /* the banner art the build ships */
 const ids = (d) => G.weekBanners(at(d)).filter((b) => !b.board).map((b) => b.id);
 const keep = D.WEEK;
 const withWeek = (list, fn) => { D.WEEK = list; try { return fn(); } finally { D.WEEK = keep; } };
@@ -25,10 +26,13 @@ test('a live festival comes first; with nothing on, the next festival shows as c
   withWeek([B('x', 'new', '2026-12-14', '2026-12-20')], () => {
     const on = G.weekBanners(at('2026-12-16')).filter((b) => !b.board);
     assert.strictEqual(on[0].event, 'longnight'); assert.strictEqual(on[1].id, 'x');
+    assert.deepStrictEqual([on[0].art, on[0].artHorde], [['banner', 'ev_longnight'], ['banner', 'ev_longnight_h']], 'a festival has its own banner');
+    assert.ok(ART_KEYS.has('ev_longnight') && ART_KEYS.has('ev_longnight_h'));
   });
   withWeek([], () => {
     const off = G.weekBanners(at('2026-11-20')).filter((b) => !b.board);
     assert.strictEqual(off.length, 1); assert.strictEqual(off[0].kind, 'soon'); assert.ok(off[0].event);
+    assert.ok(ART_KEYS.has(off[0].art[1]), 'the coming festival shows its banner too');
   });
 });
 

@@ -27,6 +27,8 @@ PARTS = {
     'lair_cavern': ['scene', 'lair_cavern'], 'mc_domain': ['scene', 'mc_domain'], 'citadel_throne': ['scene', 'citadel_throne'],
     'razor_hill': ['scene', 'razor_hill'], 'vineyards': ['scene', 'vineyards'], 'valley_of_trials': ['scene', 'valley_of_trials'],
     'onyxia': ['mob', 'onyxia'], 'ragnaros': ['mob', 'ragnaros'], 'nalveshra': ['mob', 'nalveshra'],
+    'shuttered_lane': ['scene', 'shuttered_lane'], 'cold_guest': ['mob', 'ln_cold_guest'], 'snowtuft': ['mob', 'snowtuft'],
+    'snuffed_road': ['scene', 'snuffed_road'], 'wickless_knight': ['mob', 'wickless_knight'], 'lw_wisp': ['mob', 'lw_wisp'],
 }
 
 def draw_parts():
@@ -35,6 +37,7 @@ def draw_parts():
     subprocess.run(['node', os.path.join(H, 'dump.js'), tmp, spec], check=True, stdout=subprocess.DEVNULL)
     out = {k: open(os.path.join(tmp, k + '.svg')).read() for k in PARTS}
     out['notes_logo'] = open(os.path.join(H, 'notes_logo.svg')).read()  # the pre-patch logo (art/ruinfall/prepatch_logo.py on main)
+    for k, g in (('longnight', 'lnGold'), ('lanternwake', 'lkGold')): out['logo_' + k] = festival_logo(open(os.path.join(ROOT, 'art', k, 'logo.svg')).read(), g)
     for r in RAIDS: out['logo_' + r] = open(os.path.join(H, f'mark_raid_{r}.svg')).read()  # the raids' own marks (art/brand/marks.py on main)
     return out
 
@@ -375,8 +378,38 @@ def abank_banner(P, side):
     body += figure(P[side + '1'], 120, 406, 250) + figure(P[side + '2'], 842, 408, 250, flip=True)
     return frame(defs, body)
 
+# ---------------------------------------------------------------- Festivals: the festival's own logo over its own night
+def festival_logo(svg, gold):
+    """the festival's logo (art/<festival>/logo.svg) without the game's name plate on top: the banner sits inside the game"""
+    ds = set(re.findall(r'<path d="([^"]+)" fill="url\(#%s\)"' % gold, svg))
+    keep = lambda m: '' if (re.search(r'd="([^"]+)"', m.group(0)).group(1) in ds or re.search(r'd="M[\d.]+,16 L', m.group(0))) else m.group(0)
+    return re.sub(r'<path [^>]*/>', keep, svg)
+
+def festival(P, key, side, scene, art):
+    """scene full width, the logo over the sky, your side's adventurers on the left, the festival's own figures on the right"""
+    defs = (shade('fTop', [(0, '#050812', .8), (.3, '#050812', .55), (.6, '#050812', .05), (1, '#050812', 0)])
+            + shade('fLow', [(0, '#050812', 0), (.62, '#050812', .1), (1, '#050812', .85)]))
+    body = embed(P[scene], 0, 0, W, HH, 'xMidYMid slice', vb='0 40 400 167')
+    body += f'<rect width="{W}" height="{HH}" fill="url(#fTop)"/><rect width="{W}" height="{HH}" fill="url(#fLow)"/>'
+    body += art(P)
+    body += figure(P[side + '1'], 112, 406, 246) + figure(P[side + '2'], 226, 412, 224)
+    body += embed(P['logo_' + key], 190, -6, 580, 228, 'xMidYMid meet', vb='0 60 640 240')
+    return frame(defs, body)
+
+def longnight(P, side):
+    # the Cold Guest far down the lane, pale and small, walking toward the lit doors; a snow fox at the heroes' feet
+    return festival(P, 'longnight', side, 'shuttered_lane', lambda P: (
+        f'<g opacity=".9">{figure(P["cold_guest"], 812, 352, 168, flip=False)}</g>' + figure(P['snowtuft'], 300, 410, 92, flip=True)))
+
+def lanternwake(P, side):
+    # the Wickless Knight on the road with his dead lantern, a lost wisp drifting toward the heroes' light
+    return festival(P, 'lanternwake', side, 'snuffed_road', lambda P: (
+        figure(P['wickless_knight'], 836, 404, 270) + figure(P['lw_wisp'], 682, 330, 104)))
+
 # notes(), realm(), abank_banner() and faire() drew banners whose weeks are over; kept to draw them again if a feature returns
-BANNERS = {'weekly_board': lambda P: weekly(P, 'a'), 'weekly_board_h': lambda P: weekly(P, 'h'), 'daily_board': lambda P: daily(P, 'a'), 'daily_board_h': lambda P: daily(P, 'h'),
+BANNERS = {'ev_longnight': lambda P: longnight(P, 'a'), 'ev_longnight_h': lambda P: longnight(P, 'h'),
+           'ev_lanternwake': lambda P: lanternwake(P, 'a'), 'ev_lanternwake_h': lambda P: lanternwake(P, 'h'),
+           'weekly_board': lambda P: weekly(P, 'a'), 'weekly_board_h': lambda P: weekly(P, 'h'), 'daily_board': lambda P: daily(P, 'a'), 'daily_board_h': lambda P: daily(P, 'h'),
            'featured_dungeons': lambda P: dungeons(P, 'a'), 'featured_dungeons_h': lambda P: dungeons(P, 'h'),
            **{'raid_' + r + x: (lambda r, sd: lambda P: raid(P, r, sd))(r, sd) for r in RAIDS for x, sd in (('', 'a'), ('_h', 'h'))}}
 

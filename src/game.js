@@ -5585,9 +5585,9 @@
       { text: 'Win the Bloodsand Brawl\u2019s chest', check: ['brawl_chest', 1], go: 'brawl', need: 'brawl' },
     ].filter((x) => x && canDo(x.need));
     return [
-      { id: 'board_w' + dayNum(sun), kind: 'now', board: 'week', title: 'The Weekly Board', art: ['banner', 'weekly_board'], artHorde: ['banner', 'weekly_board_h'], to: sun,
+      { id: 'board_w' + dayNum(sun), kind: 'now', board: 'week', title: 'The Weekly Board', reward: 'Each pays once a week', art: ['banner', 'weekly_board'], artHorde: ['banner', 'weekly_board_h'], to: sun,
         text: ['What the realm asks of you this week. Each one pays once a week. They start again on Monday, except Trials, which start again on the 1st, 8th, 15th and 22nd.'], steps: week },
-      { id: 'board_d' + dayNum(day), kind: 'now', board: 'day', quiet: true, title: 'The Daily Board', art: ['banner', 'daily_board'], artHorde: ['banner', 'daily_board_h'], to: day,
+      { id: 'board_d' + dayNum(day), kind: 'now', board: 'day', quiet: true, title: 'The Daily Board', reward: 'Each pays once a day', art: ['banner', 'daily_board'], artHorde: ['banner', 'daily_board_h'], to: day,
         text: ['Today\u2019s jobs. They start again at midnight.'], steps: today },
     ];
   }
@@ -5595,23 +5595,23 @@
   G.weekDay = wkDay;
   G.weekBanners = function (date) {
     const d = date || new Date(now()), out = [];
-    for (const k of G.liveEvents(d)) out.push({ id: 'ev_' + k + '_' + G.eventSeason(k), kind: 'now', event: k, title: D.EVENTS[k].name, text: [D.EVENTS[k].story[0]], steps: [], to: G.eventEnds(k) });
+    for (const k of G.liveEvents(d)) out.push({ id: 'ev_' + k + '_' + G.eventSeason(k), kind: 'now', event: k, art: ['banner', 'ev_' + k], artHorde: ['banner', 'ev_' + k + '_h'], title: D.EVENTS[k].name, text: [D.EVENTS[k].story[0]], steps: [], to: G.eventEnds(k) });
     const order = { now: 0, new: 1, soon: 2 };
     const own = (D.WEEK || []).filter((b) => wkDay(b.from) <= d && d <= wkDay(b.to, true)).sort((a, b) => order[a.kind] - order[b.kind]);
     out.push(...own); // what we wrote for this week first: it's what the sheet is for (new content on the first screen)
     { const sat = saturdayOf(d); // Featured Dungeons: its own banner every week from FD_WEEKLY, by itself, so the bonus can't lapse
       if (dayNum(sat) >= sinceDay(G.FD_WEEKLY)) { const fri = new Date(sat); fri.setDate(fri.getDate() + 6); fri.setHours(23, 59, 59, 999); /* its Friday, all of it */
-        out.push({ id: 'fd_' + dayNum(sat), kind: 'now', bonus: 'featured_dungeons', title: 'Featured Dungeons', to: fri,
+        out.push({ id: 'fd_' + dayNum(sat), kind: 'now', bonus: 'featured_dungeons', title: 'Featured Dungeons', to: fri, reward: `Speed and no-wipe rewards \u00d7${G.FD_MULT}, a bonus on your first clear`,
           art: ['banner', 'featured_dungeons'], artHorde: ['banner', 'featured_dungeons_h'],
           text: [`One old dungeon for every level range, a new set each Saturday. Speed and no-wipe rewards pay \u00d7${G.FD_MULT} there, and your first clear of one this week pays a bonus.`],
           steps: [{ text: 'Clear a featured dungeon this week', check: ['featured_dungeon', 1], go: 'lfg:dungeon' }] }); } }
     { const fr = G.S && G.S.player.level >= D.LEVEL_CAP && G.featuredRaid(d); // the featured raid (#541): its own banner, every week, by itself
       if (fr) { const A = D.ACTIVITIES[fr], end = new Date(d.getFullYear(), d.getMonth(), d.getDate()); end.setDate(end.getDate() + (7 - end.getDay()) % 7); // its Sunday
-        out.push({ id: 'raid_' + fr + '_' + dayNum(end), kind: 'now', title: `Featured raid: ${A.name}`, art: ['banner', 'raid_' + fr], artHorde: ['banner', 'raid_' + fr + '_h'], to: end,
+        out.push({ id: 'raid_' + fr + '_' + dayNum(end), kind: 'now', title: `Featured raid: ${A.name}`, reward: `${G.FEATURED_MARKS} Mentor Marks on your first clear`, art: ['banner', 'raid_' + fr], artHorde: ['banner', 'raid_' + fr + '_h'], to: end,
           text: [`Its first clear this week, on Normal or Hard, gives ${G.FEATURED_MARKS} Mentor Marks${G.raidLooksLeft(fr).length ? ' and a look from its set you don\u2019t have yet' : ''}. A new raid is featured each Monday.`],
           steps: [{ text: `Clear ${A.name} this week`, check: ['featured_raid', 1], go: 'lfg:raid' }] }); } }
     if (G.S && G.S.player.level >= 10) out.push(...boards(d)); // the boards last: they're every week's
-    if (!G.liveEvents(d).length && !own.length && D.EVENTS) { const k = Object.keys(D.EVENTS).sort((a, b) => G.eventNext(a) - G.eventNext(b))[0]; if (k) out.push({ id: 'ev_next_' + k, kind: 'soon', event: k, title: D.EVENTS[k].name, text: [D.EVENTS[k].story[0]], steps: [], atDate: G.eventNext(k) }); }
+    if (!G.liveEvents(d).length && !own.length && D.EVENTS) { const k = Object.keys(D.EVENTS).sort((a, b) => G.eventNext(a) - G.eventNext(b))[0]; if (k) out.push({ id: 'ev_next_' + k, kind: 'soon', event: k, art: ['banner', 'ev_' + k], artHorde: ['banner', 'ev_' + k + '_h'], title: D.EVENTS[k].name, text: [D.EVENTS[k].story[0]], steps: [], atDate: G.eventNext(k) }); }
     return out;
   };
   G.weekStepDone = (st) => { const f = st.check && G.WEEK_CHECKS[st.check[0]]; return f ? !!f(st.check[1]) : null; }; // null: a tip, nothing to tick

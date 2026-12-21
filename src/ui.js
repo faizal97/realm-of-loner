@@ -3912,55 +3912,74 @@
   const weekArt = (b) => { const a = (G.myFaction() === 'horde' && b.artHorde) || b.art; return a ? { src: art(a[0], a[1]), pos: a[2] || 'center', logo: a[0] === 'banner' } : null; };
   const weekDays = (to) => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t = new Date(to); t.setHours(0, 0, 0, 0); return Math.round((t - d0) / 86400000); };
   const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
-  function weekSub(b) {
+  // ---- the notice board (v10.21): a strip of the next 7 days, one big card for the week's headline (a festival, else
+  // what's new), then a short row with a medallion for each of the rest. Reward, time left and progress are text, never art
+  const wkEnds = (b) => (b.to ? (b.to instanceof Date ? b.to : G.weekDay(b.to)) : null);
+  const wkWhen = (b) => { /* the time line: when it arrives, or when it ends */
     const at = b.atDate || (b.at && G.weekDay(b.at));
-    if (b.kind === 'soon') return at ? `Arrives ${dayName(at)}, ${inDays(weekDays(at))}` : 'Coming soon';
-    const p = G.weekProgress([b]), ends = b.to ? (b.to instanceof Date ? b.to : G.weekDay(b.to)) : null;
-    const left = ends ? `ends ${dayName(ends)}` : '';
-    return [b.kind === 'new' ? 'New' : 'On now', p.of ? `${p.n}/${p.of} done` : left].filter(Boolean).join(' · ');
-  }
-  function weekBanner(b, onclick) {
+    if (b.kind === 'soon') return at ? `Arrives ${inDays(weekDays(at))}` : 'Coming soon';
+    const e = wkEnds(b); if (!e) return b.kind === 'new' ? 'New' : 'On now';
+    const n = weekDays(e); return n <= 0 ? 'Ends today' : n === 1 ? 'Ends tomorrow' : n < 7 ? `Ends ${dayName(e).split(',')[0]}` : `Ends in ${n} days`;
+  };
+  const wkLine = (b) => { /* what you get, in one line; a festival says today's daily instead */
+    if (b.event === 'longnight' && b.kind === 'now' && G.ln && G.ln()) { const st = G.ln(); return `Today: ${G.LN_DAILY[G.lnToday()]}${st.done ? ' · done' : ' · ' + G.lnProgress().short}`; }
+    return b.reward || String(b.text[0] || '').split(/(?<=\.)\s/)[0];
+  };
+  const wkPips = (b) => { const p = G.weekProgress([b]); if (!p.of) return null;
+    return h('span', { class: 'wk-prog' + (p.n === p.of ? ' all' : ''), 'aria-label': `${p.n} of ${p.of} done` }, h('span', { class: 'wk-pips', 'aria-hidden': 'true' }, ...Array.from({ length: p.of }, (_, i) => h('i', { class: i < p.n ? 'on' : '' }))), `${p.n}/${p.of}`); };
+  const wkOpen = (x) => (x.event && x.kind === 'now' ? (x.event === 'longnight' ? lnTracker() : lwTracker()) : x.event ? (x.event === 'longnight' ? openLongnight() : openLanternwake()) : openWeekBanner(x));
+  // the headline: the banner big, then its words as text
+  function weekFeature(b) {
     const a = weekArt(b), p = G.weekProgress([b]);
-    return h('button', { class: 'wk-banner' + (b.kind === 'soon' ? ' soon' : '') + (p.of && p.n === p.of ? ' done' : ''), onclick, 'aria-label': `${b.title}: ${weekSub(b)}` },
+    return h('button', { class: 'wk-feature' + (b.kind === 'soon' ? ' soon' : '') + (p.of && p.n === p.of ? ' done' : ''), onclick: () => wkOpen(b), 'aria-label': `${b.title}: ${wkWhen(b)}` },
       a ? h('img', { class: 'wk-art', src: a.src, alt: '', draggable: 'false', style: { objectPosition: a.pos } }) : h('div', { class: 'wk-emb' }, img(art('icon', 'event_' + b.event))),
-      h('div', { class: 'wk-cap' + (a && a.logo ? ' logo' : '') }, a && a.logo ? null : h('b', null, b.title), h('small', null, weekSub(b)))); // a banner's logo is its name
+      h('div', { class: 'wk-body' },
+        h('div', { class: 'wk-top' }, h('b', null, b.title), h('span', { class: 'wk-tag' + (b.kind === 'soon' ? ' soon' : '') }, b.kind === 'soon' ? 'Coming' : b.kind === 'new' ? 'New' : 'On now')),
+        h('p', null, wkLine(b)),
+        h('div', { class: 'wk-foot' }, h('span', null, wkWhen(b)), wkPips(b))));
   }
-  // one page: the hub on top (Today and This week, a pip per step; tap a row for its list), then the banners
+  // the rest: a round medallion cut from the banner's middle (its emblem), name, reward, progress and time left
+  function weekRow(b) {
+    const a = weekArt(b), p = G.weekProgress([b]);
+    return h('button', { class: 'row nav wk-row' + (b.kind === 'soon' ? ' soon' : '') + (p.of && p.n === p.of ? ' done' : ''), onclick: () => wkOpen(b), 'aria-label': `${b.title}: ${wkWhen(b)}` },
+      a ? h('img', { class: 'wk-medal', src: a.src, alt: '', draggable: 'false' }) : h('span', { class: 'wk-medal' }, img(art('icon', 'event_' + b.event))),
+      h('div', { class: 't' }, h('b', null, b.title), h('small', null, wkLine(b))),
+      h('div', { class: 'r' }, wkPips(b) || h('span', { class: 'wk-prog' }, ''), h('small', null, wkWhen(b))), h('span', { class: 'nav-arr' }, '›'));
+  }
+  // the next 7 days, today first; a gold mark on each day something ends. Tap a day for what ends then
+  function weekStrip(list) {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const strip = h('div', { class: 'wk-days', role: 'list' });
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(d0); d.setDate(d0.getDate() + i);
+      const ends = list.filter((b) => b.kind !== 'soon' && b.board !== 'day' && wkEnds(b) && weekDays(wkEnds(b)) === i);
+      const name = d.toLocaleDateString('en-GB', { weekday: 'short' });
+      strip.append(h('button', { class: 'wk-day' + (i === 0 ? ' today' : '') + (ends.length ? ' mark' : ''), role: 'listitem',
+        'aria-label': `${i === 0 ? 'Today' : name} ${d.getDate()}${ends.length ? ': last day of ' + ends.map((b) => b.title).join(', ') : ''}`,
+        onclick: () => toast(ends.length ? `${i === 0 ? 'Today' : name + ' ' + d.getDate()}: last day of ${ends.map((b) => b.title).join(', ')}` : `${i === 0 ? 'Today' : name + ' ' + d.getDate()}: nothing ends`) },
+        h('small', null, i === 0 ? 'Today' : name), h('b', null, String(d.getDate())), h('i', { 'aria-hidden': 'true' })));
+    }
+    return strip;
+  }
+  // one page: the strip, the headline (the first that isn't a board), then a row for each of the rest
   function openThisWeek() {
     openSheet('week', 'This week', 'What’s on in the realm', (b) => {
-      const list = G.weekBanners(), hub = weekHub(list);
-      weekMarkSeen(list); evLantern();
-      if (hub) b.append(hub);
-      const col = h('div', { class: 'wk-list' });
-      for (const x of list) col.append(weekBanner(x, () => (x.event && x.kind === 'now' ? (x.event === 'longnight' ? lnTracker() : lwTracker()) : x.event ? (x.event === 'longnight' ? openLongnight() : openLanternwake()) : openWeekBanner(x))));
-      b.append(col);
+      const list = G.weekBanners(); weekMarkSeen(list); evLantern();
+      b.append(weekStrip(list));
+      const head = list.find((x) => !x.board), rest = list.filter((x) => x !== head);
+      if (head) b.append(weekFeature(head));
+      if (rest.length) b.append(h('div', { class: 'list wk-rows' }, ...rest.map(weekRow)));
     });
   }
-  // the hub: every step that ticks itself, Today (the Daily Board) and This week (the rest). Each is one row with a pip per
-  // step; tapping it opens its list in place (what's left with Go, then what's done). A row in the list opens its banner
-  function weekHub(list) {
-    const rows = [];
-    for (const b of list) for (const st of b.steps || []) { const done = G.weekStepDone(st); if (done !== null) rows.push({ b, st, done }); }
-    if (!rows.length) return null;
-    const row = (r) => { const go = !r.done && r.st.go && WEEK_GO[r.st.go];
-      return h('div', { class: 'row wk-step' + (r.done ? ' done' : '') }, h('span', { class: 'wk-tick', 'aria-label': r.done ? 'Done' : 'Not done' }, r.done ? '✓' : ''),
-        h('button', { class: 't wk-open', onclick: () => openWeekBanner(r.b) }, h('span', null, r.st.text), h('small', null, r.b.title)),
-        go ? h('div', { class: 'r' }, h('button', { class: 'chip gold', onclick: () => go() }, 'Go')) : null); };
-    const out = h('div', { class: 'wk-hub' });
-    for (const [key, name, rs] of [['day', 'Today', rows.filter((r) => r.b.board === 'day')], ['week', 'This week', rows.filter((r) => r.b.board !== 'day')]]) {
-      if (!rs.length) continue;
-      const n = rs.filter((r) => r.done).length, sorted = [...rs.filter((r) => !r.done), ...rs.filter((r) => r.done)];
-      out.append(h('details', { class: 'wk-tally', open: ui.weekOpen === key ? '' : null, ontoggle: (e) => { if (e.target.open) ui.weekOpen = key; else if (ui.weekOpen === key) ui.weekOpen = null; } },
-        h('summary', null, h('b', null, name), h('span', { class: 'wk-pips', 'aria-hidden': 'true' }, ...sorted.map((r) => h('i', { class: r.done ? 'on' : '' }))),
-          h('small', null, n === rs.length ? 'all done' : `${n}/${rs.length} done`), h('span', { class: 'nav-arr' }, '›')),
-        h('div', { class: 'list' }, ...sorted.map(row))));
-    }
-    return out;
-  }
+  // a banner's page, laid out like a quest sheet: the art, the facts (reward, time, progress), its story, then the steps
   function openWeekBanner(x) {
-    openSheet('week_' + x.id, x.title, weekSub(x), (b) => {
-      const a = weekArt(x);
+    openSheet('week_' + x.id, x.title, wkWhen(x), (b) => {
+      const a = weekArt(x), p = G.weekProgress([x]);
       if (a) b.append(h('img', { class: 'wk-hero' + (a.logo ? ' wide' : '') + (x.kind === 'soon' ? ' soon' : ''), src: a.src, alt: '', draggable: 'false', style: { objectPosition: a.pos } }));
+      b.append(h('div', { class: 'ev-facts wk-facts' },
+        x.reward ? factRow('Reward', x.reward) : null,
+        factRow(x.kind === 'soon' ? 'Arrives' : 'Time', wkWhen(x)),
+        p.of ? factRow('Done', `${p.n}/${p.of}`, p.n === p.of) : null));
       b.append(h('div', { class: 'ev-story' }, ...x.text.map((t) => h('p', null, t))));
       if (x.bonus === 'featured_dungeons') { // this week's, worked out from the date; tap one for its briefing
         const mine = G.featuredDungeonFor(G.S.player.level), list = h('div', { class: 'list' });
@@ -3969,7 +3988,7 @@
         b.append(h('div', { class: 'sec-h' }, 'This week', h('small', null, G.featuredDungeonClaimed() ? 'bonus taken' : 'first clear: bonus')), list);
       }
       if ((x.steps || []).length) {
-        const p = G.weekProgress([x]), rows = h('div', { class: 'list' });
+        const rows = h('div', { class: 'list' });
         for (const st of x.steps) {
           const done = G.weekStepDone(st), go = st.go && done !== true && WEEK_GO[st.go];
           rows.append(h('div', { class: 'row wk-step' + (done ? ' done' : '') }, h('span', { class: 'wk-tick', 'aria-label': done === null ? 'Tip' : done ? 'Done' : 'Not done' }, done === null ? '•' : done ? '✓' : ''),
