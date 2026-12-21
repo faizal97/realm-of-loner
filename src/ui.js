@@ -2538,13 +2538,16 @@
     const t = h('div', { class: 'tooltip' });
     const fin = finMark(it.id);
     if (it.id && !(o && o.noSee) && typeof G.finestSee === 'function') G.finestSee(it.id);
-    t.append(h('div', { class: 'nm q' + it.q }, it.name, fin ? ' ' : null, finCrest(fin)));
+    { const Q = D.QUALITY[it.q] || D.QUALITY[1], gear = D.GEAR_SLOTS.includes(it.slot); // v10.21: a header band in the item's colour
+      t.style.setProperty('--qc', Q.color);
+      t.append(h('div', { class: 'tip-h' }, h('span', { class: 'tip-ic' }, itemIcon(it)),
+        h('div', null, h('div', { class: 'nm q' + it.q }, it.name, fin ? ' ' : null, finCrest(fin)), h('small', null, [Q.name, gear ? D.SLOT_LABEL[it.slot] : null, gear && it.lvl > 1 ? `Level ${it.lvl}` : null].filter(Boolean).join(' · '))))); }
     if (fin) t.append(h('div', { class: 'st fin-line ' + fin }, `Season's Finest: ${FIN_TIER[fin]}`));
     const upi = D.GEAR_SLOTS.includes(it.slot) ? G.upgradeInfo(it) : null;
     if (it.hard) t.append(h('div', { class: 'st', style: { color: '#ff8a5a' } }, `Dropped on Hard: ${G.HARD_STEPS} upgrade steps up`));
     if (it.trial60) t.append(h('div', { class: 'st', style: { color: 'var(--gold)' } }, 'Trial find: level 60'));
     if (upi && upi.ok) { // #284: says what 100% is, and how it rises
-      t.append(h('div', { class: 'st', style: { color: '#7fd4ff' } }, `Item Power: ${upi.pct}${upi.room ? ` · max ${upi.capPct}` : ' (max)'}`));
+      t.append(h('div', { class: 'tip-ip', role: 'img', 'aria-label': `Item Power ${upi.pct}, max ${upi.capPct}` }, h('small', null, 'Item Power'), h('b', { class: 'tnum' }, upi.pct), h('span', { class: 'tip-ip-r' }, h('span', { class: 'tip-bar' }, h('i', { style: { width: Math.round(100 * upi.pct / upi.capPct) + '%' } })), h('small', null, upi.room ? `max ${upi.capPct}` : 'at its max'))));
       if (upi.room) t.append(h('div', { class: 'st', style: { color: '#7fd4ff', opacity: 0.75 } }, 'Mentor Marks raise it, up to the max.'));
     } else if (upi && (it.lvl || 0) >= D.UPGRADE.minLvl && G.itemPower(it) != null) t.append(h('div', { class: 'st', style: { color: '#7fd4ff' } }, `Item Power: ${G.itemPower(it)}`)); // level-57+ gear that can't be upgraded (greens, heirlooms) still says how strong it is
     const why = who ? null : blockReason(it);
@@ -3613,8 +3616,13 @@
     b.append(h('div', { class: 'sec-h' }, 'Progress'), h('div', { class: 'ai-box' }, ...prog));
     // the story and collections: one row each, with its count; each opens its own screen, so this list stays short
     // however many Legends, titles, looks or scenes later updates add
-    const nav = (title, sub, right, fn, dot) => h('button', { class: 'row nav', onclick: fn }, h('div', { class: 't' }, h('b', null, title, dot ? h('span', { class: 'tab-dot' }) : null), sub ? h('small', null, sub) : null), h('div', { class: 'r tnum' }, right || '', h('span', { class: 'nav-arr' }, '›')));
-    const nNew = loreUnread(), list = h('div', { class: 'list' });
+    // v10.21: a tile each (its icon, name, count and one line), two a row, like a codex's shelves
+    const fac = G.myFaction() === 'horde' ? 'horde' : 'alliance', live = (G.liveEvents && G.liveEvents()[0]) || 'longnight';
+    const ICON = { 'Lore Journal': 'journal', Theater: 'starfall', Legends: 'legend_bromli', 'This week': 'honor_banner_' + fac, Events: 'event_' + live, Companions: 'claw', Titles: 'seal_command', "Season's Finest": 'judgement', Trophies: 'trialsworn_hourglass', Effects: 'spellbreak', Looks: 'mirror_image', 'War Mode': 'honor_tabard_' + fac };
+    const nav = (title, sub, right, fn, dot) => h('button', { class: 'jr-tile', onclick: fn, 'aria-label': `${title}${right ? ', ' + right : ''}${sub ? '. ' + sub : ''}` },
+      h('span', { class: 'jr-ic' }, img(art('icon', ICON[title] || 'journal')), dot ? h('span', { class: 'tab-dot' }) : null),
+      h('span', { class: 'jr-t' }, h('b', null, title), right ? h('span', { class: 'jr-n tnum' }, right) : null), sub ? h('small', null, sub) : null);
+    const nNew = loreUnread(), list = h('div', { class: 'jr-tiles' });
     list.append(nav('Lore Journal', 'What you have learned about Caldreth', nNew ? `${nNew} new` : '', () => openLore(), nNew > 0));
     if (window.CS) { const un = CS.unlocked(), chs = CS.CHAPTERS.filter((c) => !c.faction || c.faction === G.myFaction()); list.append(nav('Theater', 'Replay the story chapters you have reached', `${chs.filter((c) => un.has(c.id)).length}/${chs.length}`, () => openTheater())); }
     const LK = Object.keys(D.LEGENDS || {});
@@ -4415,6 +4423,42 @@
         h('p', { class: 'ai-note' }, P.level < 6 ? 'Enemy players start showing up from level 6.' : 'Enemy players appear now and then. Capitals and starting valleys are safe. Honor unlocks PvP titles.'));
     });
   }
+  // ---- Hero → Abilities (v10.21): three tiles for what you build, then every ability as an icon; tap for the details
+  function abilDialog(id, extra) {
+    const ab = D.ABILITIES[id], t = abilityText(id);
+    showDialog([h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'),
+      h('div', { class: 'ab-head' }, img(abIcon(id)), h('div', null, h('h3', null, ab.name), h('small', null, [ab.lvl ? `Level ${ab.lvl}` : null, t.cost || null].filter(Boolean).join(' · ')))),
+      h('p', null, t.d), extra || null].filter(Boolean), true);
+  }
+  function heroAbilities(b, P, tp) {
+    const profs = G.knownProfIds();
+    const tile = (ic, title, sub, fn, loud) => h('button', { class: 'ab-tile' + (loud ? ' loud' : ''), onclick: fn }, img(art('icon', ic)), h('b', null, title), h('small', null, sub));
+    b.append(h('div', { class: 'ab-tiles' },
+      tile('seal_command', 'Talents', P.level < D.TALENT_START ? `from level ${D.TALENT_START}` : tp.free ? `${tp.free} to spend` : `${tp.spent} spent`, () => openTalents(), tp.free > 0 && P.level >= D.TALENT_START),
+      tile(profs.length ? 'prof_' + profs[0] : 'prof_blacksmithing', 'Professions', profs.length ? profs.map((k) => `${D.PROFESSIONS[k].name} ${G.profs()[k].skill}`).join(', ') : 'learn in a city', () => openProfessions()),
+      tile('hearthstone', 'Action bar', 'arrange', () => openBarEditor())));
+    const grid = h('div', { class: 'ab-grid' }), later = [];
+    const cell = (id, cls, badge, fn) => h('button', { class: 'ab-cell' + (cls ? ' ' + cls : ''), onclick: fn }, h('span', { class: 'ab-ic' }, img(abIcon(id)), badge ? h('em', null, badge) : null), h('b', null, D.ABILITIES[id].name));
+    let n = 0;
+    for (const id of D.CLASSES[P.cls].abilities) {
+      const ab = D.ABILITIES[id];
+      if (ab.lvl > P.level) { later.push(id); continue; }
+      n++;
+      if (!G.learned(id)) { const lq = D.QUESTS[ab.learn], gv = lq && D.NPCS[lq.giver], at = gv && G.nearestNpc(lq.giver); // a tap says who teaches it, and goes there
+        grid.append(cell(id, 'dim', 'Learn', () => abilDialog(id, h('div', null, h('p', { class: 'ai-note' }, gv ? `Learn it from ${gv.name}${at ? ', ' + D.PLACES[at.place].name : ''}.` : 'Learn it from a quest.'), at ? h('button', { class: 'btn wide', onclick: () => { closeDialog(); goToNpc(lq.giver); } }, 'Go there') : null)))); continue; }
+      grid.append(cell(id, '', null, () => abilDialog(id)));
+    }
+    b.append(h('div', { class: 'sec-h' }, 'Abilities', h('small', null, `${n} · tap one for what it does`)), grid);
+    if (later.length) { const lg = h('div', { class: 'ab-grid later' });
+      for (const id of later.slice(0, 8)) lg.append(cell(id, 'locked', String(D.ABILITIES[id].lvl), () => abilDialog(id)));
+      b.append(h('div', { class: 'sec-h' }, 'Coming up', h('small', null, later.length > 8 ? `the next 8 of ${later.length} · the number is the level` : 'the number is the level')), lg); }
+    const RC = D.RACIALS[P.race || 'human'];
+    if (RC) {
+      const rg = h('div', { class: 'ab-grid' }); rg.append(cell(RC.active, '', null, () => abilDialog(RC.active)));
+      b.append(h('div', { class: 'sec-h' }, 'Racial traits', h('small', null, (D.RACES[P.race || 'human'] || {}).name)), rg,
+        h('div', { class: 'list' }, ...RC.text.map((tx) => h('div', { class: 'row', style: { minHeight: '36px' } }, h('div', { class: 'ic' }, '•'), h('div', { class: 't' }, h('b', { style: { fontWeight: 600 } }, tx)), h('div', { class: 'r' }, 'Passive')))));
+    }
+  }
   // ---- Hero → Character (v10.21): your gear around you, as worn, then what it adds up to
   const DOLL_L = ['chest', 'wrist', 'hands', 'waist'], DOLL_R = ['legs', 'feet', 'back', 'finger'], DOLL_B = ['weapon', 'ranged'];
   function gearTap(slot) {
@@ -4499,82 +4543,46 @@
         tabs.append(h('button', { class: ui.heroTab === k ? 'on' : '', role: 'tab', 'aria-selected': String(ui.heroTab === k), onclick: () => { ui.heroTab = k; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, label, dot ? h('span', { class: 'tab-dot' }) : null));
       b.append(h('div', { class: 'sheet-stick' }, tabs));
       if (ui.heroTab === 'char') heroCharacter(b, P, st, v, need);
-      else if (ui.heroTab === 'abil') {
-        b.append(h('button', { class: 'btn wide' + (tp.free ? '' : ' alt'), onclick: () => openTalents() }, P.level < D.TALENT_START ? `Talents (from level ${D.TALENT_START})` : tp.free ? `Talents · ${tp.free} point${tp.free > 1 ? 's' : ''} to spend` : `Talents · ${tp.spent} spent`));
-        b.append(h('button', { class: 'btn wide alt', onclick: () => openProfessions() }, G.knownProfIds().length ? 'Professions · ' + G.knownProfIds().map((k) => `${D.PROFESSIONS[k].name} ${G.profs()[k].skill}`).join(', ') : 'Professions (learn from a trainer in a city)'));
-        b.append(h('button', { class: 'btn wide alt', onclick: () => openBarEditor() }, 'Arrange action bar'));
-        b.append(h('div', { class: 'sec-h' }, 'Abilities', h('small', null, 'learned by level, a few by quest')));
-        const abl = h('div', { class: 'list' });
-        // what you know in full; what's still to learn as one line
-        const later = [];
-        for (const id of D.CLASSES[P.cls].abilities) {
-          const ab = D.ABILITIES[id]; const t = abilityText(id);
-          if (ab.lvl > P.level) { later.push(ab); continue; }
-          if (!G.learned(id)) { const lq = D.QUESTS[ab.learn], gv = lq && D.NPCS[lq.giver], at = gv && G.nearestNpc(lq.giver); // a tap goes to the teacher (the route, named)
-            abl.append(h(at ? 'button' : 'div', { class: 'row dim' + (at ? ' nav' : ''), onclick: at ? () => goToNpc(lq.giver) : null }, h('div', { class: 'ic' }, img(abIcon(id))), h('div', { class: 't' }, h('b', null, ab.name), h('small', { style: { whiteSpace: 'normal' } }, gv ? `Learn from ${gv.name}${at ? ' · ' + D.PLACES[at.place].name : ''}` : 'Learn from a quest')), h('div', { class: 'r' }, at ? h('span', { class: 'chip gold' }, 'Go') : 'Not learned'))); continue; }
-          abl.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(abIcon(id))), h('div', { class: 't' }, h('b', null, ab.name), h('small', { style: { whiteSpace: 'normal' } }, t.d)), h('div', { class: 'r' }, t.cost)));
-        }
-        b.append(abl);
-        if (later.length) b.append(h('p', { class: 'ai-note' }, 'Coming up: ' + later.slice(0, 4).map((ab) => `${ab.name} (${ab.lvl})`).join(' · ') + (later.length > 4 ? ` and ${later.length - 4} more.` : '.')));
-        const RC = D.RACIALS[P.race || 'human'];
-        if (RC) {
-          const ra = D.ABILITIES[RC.active];
-          b.append(h('div', { class: 'sec-h' }, 'Racial traits', h('small', null, (D.RACES[P.race || 'human'] || {}).name)),
-            h('div', { class: 'list' },
-              h('div', { class: 'row' }, h('div', { class: 'ic' }, img(abIcon(RC.active))), h('div', { class: 't' }, h('b', null, ra.name), h('small', { style: { whiteSpace: 'normal' } }, ra.desc)), h('div', { class: 'r' }, 'Active')),
-              ...RC.text.map((tx) => h('div', { class: 'row', style: { minHeight: '36px' } }, h('div', { class: 'ic' }, '•'), h('div', { class: 't' }, h('b', { style: { fontWeight: 600 } }, tx)), h('div', { class: 'r' }, 'Passive')))));
-        }
-      } else if (ui.heroTab === 'journey') {
+      else if (ui.heroTab === 'abil') heroAbilities(b, P, tp);
+      else if (ui.heroTab === 'journey') {
         journeyOverview(b); // v10.5: what is open to you, how far you are, and one row per story or collection screen
       } else {
           b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { if (G.fight) return toast('You are in combat.'); G.logout(); showSelect(); } }, 'Switch character')));
-          if (window.UPD) b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: manualUpdateCheck }, `Check for updates · v${UPD.current()}`)));
-        // each setting folds to its header with the current value, so the page is a short list (all closed by default)
-        { const ts = tipState(); b.append(...foldSec('set.tips', 'Tips', ts.off ? 'Off' : 'On', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { ts.off = !ts.off; saveTips(ts); ui.sheetFn(); } }, 'Tips: ' + (ts.off ? 'Off' : 'On')),
-          h('button', { class: 'btn alt', onclick: () => { saveTips({ seen: [], off: false }); toast('Tips will show again as you play.', true); ui.sheetFn(); } }, 'Show tips again'))])); }
-        if (window.UPD) { const P = G.S.player, tab = { tank: 'tank', healer: 'healer', dps: 'damage' }[G.role()] || ''; b.append(...foldSec('set.guide', 'Guides', 'Class guide · database', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.GUIDE + '#guide/' + P.cls + (tab ? '?tab=' + tab : '')) }, D.CLASSES[P.cls].name + ' guide'), h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.GUIDE) }, 'Database')),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'Opens in your browser: how to play your class, and every item, creature and quest.')], false)); }
-        if (window.UPD) b.append(...foldSec('set.community', 'Community', 'Discord · report a bug', [h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.DISCORD) }, 'Join the Discord'), window.REPORT ? h('button', { class: 'btn alt', onclick: () => reportDialog() }, 'Report a bug') : null),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'Talk about the game, report bugs and suggest ideas.')]));
-        if (window.UPD) b.append(...foldSec('set.support', 'Support the game', 'Ko-fi · SociaBuzz', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.KOFI) }, 'Ko-fi'), h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.SOCIABUZZ) }, 'SociaBuzz (Indonesia)')),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'Realm of Loner is free, with nothing to buy. Tips help pay for the time it takes.')], false));
-        b.append(...foldSec('set.invites', 'Party invites', G.S.flags.noInvites ? 'Off' : 'On', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { G.setInvites(!!G.S.flags.noInvites); ui.sheetFn(); } }, 'Invites from nearby players: ' + (G.S.flags.noInvites ? 'Off' : 'On')))]));
-        b.append(...foldSec('set.junk', 'Auto-sell grey items', G.S.flags.autoJunk ? 'On' : 'Off', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { G.S.flags.autoJunk = !G.S.flags.autoJunk; G.save(); ui.sheetFn(); } }, 'Sell greys when a vendor opens: ' + (G.S.flags.autoJunk ? 'On' : 'Off'))), h('p', { class: 'ai-note', style: { margin: '4px 0 0' } }, 'Only grey items. You can buy them back at the vendor.')]));
-        { const on = fxOn(); b.append(...foldSec('set.fx', 'Combat effects', on ? 'On' : 'Off', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { try { localStorage.setItem('azsolo.fx', on ? 'off' : 'on'); } catch (e) { } ui.sheetFn(); } }, 'Combat effects: ' + (on ? 'On' : 'Off'))),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'Slashes, spells, heals and boss attacks drawn over the fight. Damage numbers always show.')])); }
-        { const on = buzzOn(); b.append(...foldSec('set.buzz', 'Buzz', on ? 'On' : 'Off', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { try { localStorage.setItem('azsolo.buzz', on ? 'off' : 'on'); } catch (e) { } if (!on) buzz(30); ui.sheetFn(); } }, 'Buzz: ' + (on ? 'On' : 'Off'))),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'Phones only. A short buzz on each ability, a double buzz for a red bar.')])); }
-        { const off = !!lwPrefs().weekOff; b.append(...foldSec('set.evl', 'This week button', off ? 'Hidden' : 'Shown', [h('div', { class: 'btn-row' },
-          h('button', { class: 'btn alt', onclick: () => { const p = lwPrefs(); p.weekOff = !off; lwSavePrefs(p); evLantern(); ui.sheetFn(); } }, 'This week button: ' + (off ? 'Hidden' : 'Shown'))),
-          h('p', { class: 'ai-note', style: { margin: 0 } }, 'A button floats over every screen and opens This week: what\'s on and what to do. During a festival it\'s the festival\'s lantern. Drag it to move it. This week stays in Hero → Journey either way.')])); }
-        if (window.SND) {
-          // #120: a volume slider per channel (0-100%, steps of 5) under the On/Off buttons, which mute and keep the value.
-          // Dragging changes the sound at once and updates the labels in place (a sheet redraw would end the drag).
-          const pr = window.SND.prefs;
-          const level = (k) => (pr[k] ? pr[k + 'Vol'] + '%' : 'off');
-          const summary = () => `Music ${level('music')} · effects ${level('sfx')}`;
-          let head = null;
-          const slider = (k, name) => {
-            const lab = h('b', null, `${name} ${pr[k + 'Vol']}%`);
-            const inp = h('input', { type: 'range', min: 0, max: 100, step: 5, value: pr[k + 'Vol'], 'aria-label': name + ' volume',
-              oninput: (e) => { window.SND.setVol(k, e.target.value); lab.textContent = `${name} ${pr[k + 'Vol']}%`; if (head) head.querySelector('small').textContent = summary(); },
-              onchange: () => { if (k === 'sfx') window.SND.play('click'); } }); // let go of Effects: hear the new level
-            return h('label', { class: 'vol' + (pr[k] ? '' : ' off') }, h('span', { class: 'vol-l' }, lab, pr[k] ? null : h('small', null, 'Off')), inp);
-          };
-          const parts = foldSec('set.sound', 'Sound', summary(), [h('div', { class: 'btn-row' },
-            h('button', { class: 'btn alt', onclick: () => { window.SND.setPref('music', !pr.music); ui.sheetFn(); } }, 'Music: ' + (pr.music ? 'On' : 'Off')),
-            h('button', { class: 'btn alt', onclick: () => { window.SND.setPref('sfx', !pr.sfx); ui.sheetFn(); } }, 'Effects: ' + (pr.sfx ? 'On' : 'Off'))),
-            slider('music', 'Music'), slider('sfx', 'Effects')]);
-          head = parts[0];
-          b.append(...parts);
+        // v10.21: each setting is one row with its switch on the right; one tap changes it
+        const sw = (label, on, help, flip, extra) => h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', null, label), help ? h('small', null, help) : null, extra || null),
+          h('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!on), 'aria-label': label, onclick: () => { flip(); ui.sheetFn(); } }, h('i'), h('span', null, on ? 'On' : 'Off')));
+        const group = (title, ...rows) => b.append(h('div', { class: 'sec-h' }, title), h('div', { class: 'set-group' }, ...rows.filter(Boolean)));
+        { const ts = tipState(), lw = lwPrefs();
+          group('Play',
+            sw('Tips', !ts.off, 'Short hints the first time you see something.', () => { ts.off = !ts.off; saveTips(ts); }, h('button', { class: 'chip', style: { marginTop: '4px', justifySelf: 'start' }, onclick: () => { saveTips({ seen: [], off: false }); toast('Tips will show again as you play.', true); ui.sheetFn(); } }, 'Show tips again')),
+            sw('Party invites', !G.S.flags.noInvites, 'Invites from nearby players.', () => G.setInvites(!!G.S.flags.noInvites)),
+            sw('Auto-sell grey items', !!G.S.flags.autoJunk, 'When a vendor opens. You can buy them back.', () => { G.S.flags.autoJunk = !G.S.flags.autoJunk; G.save(); }),
+            sw('This week button', !lw.weekOff, 'Floats over every screen; drag it to move it. This week stays in Hero → Journey.', () => { const p = lwPrefs(); p.weekOff = !p.weekOff; lwSavePrefs(p); evLantern(); })); }
+        { const fx = fxOn(), bz = buzzOn(), set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+          const kids = [sw('Combat effects', fx, 'Slashes, spells and boss attacks over the fight. Damage numbers always show.', () => set('azsolo.fx', fx ? 'off' : 'on')),
+            sw('Buzz', bz, 'Phones only: a short buzz on each ability, a double buzz for a red bar.', () => { set('azsolo.buzz', bz ? 'off' : 'on'); if (!bz) buzz(30); })];
+          if (window.SND) {
+            // #120: a volume slider per channel (0-100%, steps of 5) under its switch, which mutes and keeps the value.
+            // Dragging changes the sound at once and updates the label in place (a sheet redraw would end the drag).
+            const pr = window.SND.prefs;
+            const slider = (k, name) => { const lab = h('small', { class: 'tnum' }, `${pr[k + 'Vol']}%`);
+              return h('label', { class: 'vol set-vol' + (pr[k] ? '' : ' off') }, h('input', { type: 'range', min: 0, max: 100, step: 5, value: pr[k + 'Vol'], 'aria-label': name + ' volume',
+                oninput: (e) => { window.SND.setVol(k, e.target.value); lab.textContent = `${pr[k + 'Vol']}%`; }, onchange: () => { if (k === 'sfx') window.SND.play('click'); } }), lab); };
+            kids.push(sw('Music', pr.music, null, () => window.SND.setPref('music', !pr.music), slider('music', 'Music')),
+              sw('Sound effects', pr.sfx, null, () => window.SND.setPref('sfx', !pr.sfx), slider('sfx', 'Effects')));
+          }
+          group('Sound and effects', ...kids); }
+        if (window.UPD) { const P = G.S.player, tab = { tank: 'tank', healer: 'healer', dps: 'damage' }[G.role()] || '';
+          const link = (ic, title, sub, fn) => h('button', { class: 'row nav', onclick: fn }, h('div', { class: 'ic' }, img(art('icon', ic))), h('div', { class: 't' }, h('b', null, title), h('small', null, sub)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')));
+          b.append(h('div', { class: 'sec-h' }, 'Help and community', h('small', null, 'opens in your browser')), h('div', { class: 'list' },
+            link('class_' + P.cls, D.CLASSES[P.cls].name + ' guide', 'How to play your class', () => UPD.open(UPD.GUIDE + '#guide/' + P.cls + (tab ? '?tab=' + tab : ''))),
+            link('journal', 'Database', 'Every item, creature and quest', () => UPD.open(UPD.GUIDE)),
+            link('honor_banner_' + (G.myFaction() === 'horde' ? 'horde' : 'alliance'), 'Discord', 'Talk about the game, suggest ideas', () => UPD.open(UPD.DISCORD)),
+            window.REPORT ? link('feather', 'Report a bug', 'Tell me what went wrong', () => reportDialog()) : null,
+            link('chest_box', 'Support the game', 'Ko-fi or SociaBuzz (Indonesia). Free, nothing to buy.', () => showDialog([h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'), h('h3', null, 'Support the game'), h('p', null, 'Realm of Loner is free, with nothing to buy. Tips help pay for the time it takes.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.KOFI) }, 'Ko-fi'), h('button', { class: 'btn alt', onclick: () => UPD.open(UPD.SOCIABUZZ) }, 'SociaBuzz'))], true))));
+          b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: manualUpdateCheck }, `Check for updates · v${UPD.current()}`)));
         }
+        b.append(h('div', { class: 'sec-h' }, 'Account'));
         if (window.UPD && (UPD.inApp() || UPD.onSite())) {
           // beta: test versions before everyone else (GitHub pre-releases in the app, the /beta/ page in a browser)
           const on = UPD.beta();
