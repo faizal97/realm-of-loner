@@ -384,7 +384,13 @@ img { max-width: 100%; display: block; }
 .ab img { width: 100%; height: 100%; }
 .ab .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,0) calc(var(--p, 1) * 360deg), rgba(0,0,0,.72) 0); pointer-events: none; }
 .ab .cdt { position: absolute; inset: 0; display: grid; place-items: center; font: 800 16px var(--body); color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
-.ab.nores img { filter: saturate(.3) brightness(.55) sepia(1) hue-rotate(190deg); }
+.ab.nores img { filter: brightness(.68) saturate(.75); } /* not enough yet: the picture stays readable, its foot fills in the resource's colour until you can pay */
+.ab.nores .cd { background: linear-gradient(var(--resc), var(--resc)) left bottom / calc(var(--have, 0) * 100%) 5px no-repeat, linear-gradient(#0b0805, #0b0805) left bottom / 100% 6px no-repeat, conic-gradient(rgba(0,0,0,0) calc(var(--p, 1) * 360deg), rgba(0,0,0,.72) 0); }
+[data-res] { --resc: var(--mana); } [data-res=rage] { --resc: var(--rage); } [data-res=energy] { --resc: var(--energy); }
+/* folded abilities that matter right now, on the world's lower right corner, clear of Run away and the enemy cards (a reaction, the answer to a red bar, a song's beat) */
+.ab-pop { position: absolute; grid-row: 2 / 3; right: 8px; bottom: 8px; z-index: 49; display: flex; gap: 8px; pointer-events: none; }
+.ab-pop .ab { display: none; width: 56px; height: 56px; pointer-events: auto; background: #0d0a06; }
+.ab-pop .ab.lit:not(.cool), .ab-pop .ab.tele, .ab-pop .ab.beat { display: block; }
 .ab.off img { filter: grayscale(1) brightness(.45); }
 /* an ability that can only be used while a reaction lights it (Overpower): grey until it lights (v10.8) */
 .ab.unlit img { filter: grayscale(1) brightness(.45); }
@@ -1576,7 +1582,7 @@ span.wk-medal img { width: 100%; height: 100%; }
 .fightview .scene { height: auto; --u: min(1cqh - .32px, .81cqw); --feet: 5cqh; } /* capped by the width, so two fighters never overlap */
 .fightview .sprite .np { font-size: 13px; }
 .fightview .sprite .np .hpb { width: 72px; height: 7px; }
-.fightview .panel { padding: 6px 12px; gap: 6px; overflow: visible; min-width: 0; grid-template-columns: minmax(0, 1fr); } /* min-width: long chips scroll in their row, never widen the screen */
+.fightview .panel { padding: 6px 12px 13px; gap: 6px; overflow: visible; min-width: 0; grid-template-columns: minmax(0, 1fr); } /* min-width: long chips scroll in their row, never widen the screen */
 .fightview .panel .pf { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .fightview .panel .pfr { min-height: 40px; }
 .fightview .panel .pfr .rc { display: none; }

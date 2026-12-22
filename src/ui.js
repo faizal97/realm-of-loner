@@ -1868,11 +1868,28 @@
     for (; k < po.length; k++) slots.push(inFight ? null : po[k]); // more of them than fight-only slots (one hid Step Back): at the end, either way (#261: k counts fight-only slots in a fight too, so a fight adds no empty ones)
     return slots;
   }
+  // Folded, the bar shows its first n slots: [id, slot index] pairs, so a key's label stays right. Outside a fight Eat and
+  // Drink are always among them: one that sits further down takes an empty place, or else the last ones shown. Empty places
+  // left over (fight-only buttons) go to the folded abilities you use between fights: buffs, heals, not attacks.
+  function barShown(slots, n, inFight = !!G.fight) {
+    const out = slots.slice(0, n).map((id, i) => [id, i]);
+    if (inFight) return out;
+    const rest = ['eat', 'drink'], miss = rest.filter((id) => slots.indexOf(id) >= n);
+    for (const id of miss.reverse()) {
+      let at = out.findIndex((x) => !x[0]);
+      if (at < 0) for (at = out.length - 1; at > 0 && rest.includes(out[at][0]);) at--;
+      out[at] = [id, slots.indexOf(id)];
+    }
+    const spare = slots.map((id, i) => [id, i]).filter(([id, i]) => id && i >= n && !rest.includes(id) && /^(self|ally|party)$/.test((D.ABILITIES[id] || {}).target));
+    for (let k = 0; k < out.length && spare.length; k++) if (!out[k][0]) out[k] = spare.shift();
+    return out;
+  }
   // the player's own bar layout, per character and saved with it: P.barOrder (ids in order) and P.barHide.
   // Anything not in the order yet (a newly learned ability) goes at the end, in the default order.
   function barPool() {
     const P = G.S.player, C = D.CLASSES[P.cls], r = G.racial();
-    return [...new Set(G.knownAbilities().filter((id) => !D.ABILITIES[id].instrument || id === 'play_lute').concat(['step_back'], r ? [r] : [], ['eat'], C.resource === 'mana' ? ['drink'] : [], ['potion']))];
+    const ids = [...new Set(G.knownAbilities().filter((id) => !D.ABILITIES[id].instrument || id === 'play_lute').concat(['step_back'], r ? [r] : [], ['eat'], C.resource === 'mana' ? ['drink'] : [], ['potion']))];
+    return D.barOrder(ids, P.cls, G.role()); /* the default order: attacks first, then defences and the Potion (src/data/bars.js) */
   }
   function barArrange(list) {
     const P = G.S.player, o = P.barOrder || [], hide = P.barHide || [];
@@ -1945,7 +1962,7 @@
           h('div', { class: 'btn-row' }, keysOn && slot >= 0 ? h('button', { class: 'btn alt', onclick: () => { keyCapture = { slot, name: D.ABILITIES[barAb(shown[pick])].name }; ui.sheetFn(); } }, 'Set key') : null,
             shown.length > 1 ? h('button', { class: 'btn alt', onclick: () => { P.barOrder = shown.concat(hidden); P.barHide = (P.barHide || []).concat(shown[pick]); changed(); } }, 'Hide it') : null,
             h('button', { class: 'btn alt', onclick: () => { pick = null; ui.sheetFn(); } }, 'Cancel')));
-      } else b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, 'The first row stays when the bar is folded. ⚔ shows in combat; Eat and Drink out of it.'));
+      } else b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, 'The first two rows show in a fight, the first one outside it. ⚔ shows in combat; Eat and Drink out of it.'));
       if (hidden.length) {
         const hg = h('div', { class: 'actionbar bar-edit', style: { gridTemplateColumns: 'repeat(7, 1fr)' } });
         for (const id of hidden) hg.append(tile(id, () => { P.barHide = P.barHide.filter((x) => x !== id); changed(); }, ' hid'));
@@ -1960,54 +1977,61 @@
     let slots = barSlots();
     // keep the usual button size: 7 per row (8 if it all fits on one), extra abilities wrap to a second row
     const cols = slots.length === 8 ? 8 : 7;
-    // more than one row: a handle on the bar's top edge folds it to its first row to give the panel room; saved on this device
-    const multi = slots.length > cols;
-    const exploring = app.classList.contains('explore');
-    let collapsed = false; try { collapsed = multi && (exploring ? !ui.barOpen : localStorage.getItem('azsolo.barCollapsed') === '1'); } catch (e) { }
+    // a fight shows two rows, exploring one; the handle on the bar's top edge opens the rest (kept open on this device in fights)
+    const exploring = app.classList.contains('explore'), rows = exploring ? 1 : 2, multi = slots.length > cols * rows;
+    let collapsed = false; try { collapsed = multi && (exploring ? !ui.barOpen : localStorage.getItem('azsolo.barAll') !== '1'); } catch (e) { collapsed = multi; }
     // everything the buttons draw: when none of it changed, the bar stays as it is. Rebuilt on every game event, a button
     // under a finger was replaced between its pointerdown and its click, and frame() repainted every button
     const bags = G.S.player.bags, cnt = (sl) => bags.filter((b) => b.item.slot === sl).reduce((a, b) => a + b.n, 0);
-    const key = [collapsed, keysShown(), slots.map((id, i) => id ? id + ':' + barIcon(id) + ':' + D.ABILITIES[barAb(id)].name + ':' + slotKey(i) : '-').join(',') /* null: an empty slot */,
+    const key = [collapsed, rows, !!G.fight, keysShown(), slots.map((id, i) => id ? id + ':' + barIcon(id) + ':' + D.ABILITIES[barAb(id)].name + ':' + slotKey(i) : '-').join(',') /* null: an empty slot */,
       slots.includes('eat') ? cnt('food') : '', slots.includes('drink') ? cnt('drink') : '', slots.includes('potion') ? potionCount() + potionName() : ''].join('|');
     if (bar._k === key && bar.firstChild && els.abs) return;
     bar._k = key;
     bar.innerHTML = '';
     els.abs = {};
-    const hidden = collapsed ? slots.length - cols : 0;
-    if (collapsed) slots = slots.slice(0, cols);
+    const show = collapsed ? barShown(slots, cols * rows) : slots.map((id, i) => [id, i]);
+    const under = collapsed ? slots.map((id, i) => [id, i]).filter(([id, i]) => id && !show.some((x) => x[1] === i)) : [], hidden = under.length;
     if (els.abHandle) els.abHandle.remove();
     els.abHandle = multi ? h('button', { class: 'ab-handle', 'aria-label': collapsed ? `Show ${hidden} more abilities` : 'Fold the action bar', onclick: () => {
       if (exploring) { ui.barOpen = collapsed; return renderBar(); } /* exploring: open until the next fight, saved nowhere */
-      try { localStorage.setItem('azsolo.barCollapsed', collapsed ? '0' : '1'); } catch (e) { }
-      // the first fold says what it keeps (#67): the first row, in the order Arrange sets
-      if (!collapsed) { let told = true; try { told = localStorage.getItem('azsolo.barFoldTold') === '1'; localStorage.setItem('azsolo.barFoldTold', '1'); } catch (e) { } if (!told) toast('The bar folds to its first row: the buttons you put first. Long-press a button, then Arrange, to choose them.', true); }
+      try { localStorage.setItem('azsolo.barAll', collapsed ? '1' : '0'); } catch (e) { }
       renderBar();
     } }, h('span', { class: 'arr' }, collapsed ? '▴' : '▾'), collapsed ? h('small', { class: 'tnum' }, '+' + hidden) : null) : null;
     if (els.abHandle) els.bottom.append(els.abHandle);
-    if (exploring && collapsed) { let told = true; try { told = localStorage.getItem('azsolo.exploreFoldTold') === '1'; localStorage.setItem('azsolo.exploreFoldTold', '1'); } catch (e) { } if (!told) toast(`Out of a fight the bar shows its first row. Tap ▴ for the other ${hidden}.`, true); }
-    const n = Math.max(cols, Math.ceil(slots.length / cols) * cols);
+    if (exploring && collapsed) { let told = true; try { told = localStorage.getItem('azsolo.exploreFoldTold') === '1'; localStorage.setItem('azsolo.exploreFoldTold', '1'); } catch (e) { } if (!told) toast(`Out of a fight the bar shows one row. Tap ▴ for the other ${hidden}.`, true); }
+    if (!exploring && collapsed && G.fight) { let told = true; try { told = localStorage.getItem('azsolo.twoRowTold') === '1'; localStorage.setItem('azsolo.twoRowTold', '1'); } catch (e) { } if (!told) toast(`The bar shows two rows in a fight. Tap ▴ for the other ${hidden}.`, true); }
+    const n = Math.max(cols, Math.ceil(show.length / cols) * cols);
+    bar.dataset.res = D.CLASSES[G.S.player.cls].resource;
     bar.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    for (let i = 0; i < n; i++) {
-      const id = slots[i];
+    // the folded ones wait in a strip on the world picture's lower corner: one shows itself only while a reaction lights it, it answers a red bar
+    // or a song's beat is on (CSS), so nothing you need is out of sight and no button moves
+    els.abPop = els.abPop || h('div', { class: 'ab-pop' }); els.abPop.innerHTML = ''; els.abPop.dataset.res = bar.dataset.res;
+    if (G.fight && under.length) { for (const [id, i] of under) els.abPop.append(barButton(id, i)); app.append(els.abPop); } else els.abPop.remove();
+    for (let k = 0; k < n; k++) {
+      const [id, i] = show[k] || [null, k];
       if (!id) { const e = h('div', { class: 'ab empty' }); let t = null; e.addEventListener('pointerdown', () => { t = setTimeout(() => abilityTip(null), 450); }); e.addEventListener('pointerup', () => clearTimeout(t)); e.addEventListener('pointerleave', () => clearTimeout(t)); bar.append(e); continue; }
-      const ab = D.ABILITIES[id];
-      const btn = h('button', { class: 'ab', 'aria-label': D.ABILITIES[barAb(id)].name }, img(barIcon(id)), h('div', { class: 'cd' }), h('div', { class: 'cdt tnum' }));
-      if (keysShown() && slotKey(i)) btn.append(h('span', { class: 'ab-key' }, slotKey(i))); // its key, once a key was used (#561)
-      if (ab.song) btn.append(h('div', { class: 'song' }, h('i', { class: 'beatz' }), h('i', { class: 'str' })), h('div', { class: 'verses' })); // a bard's song (#252)
-      if (id === 'eat' || id === 'drink' || id === 'potion') {
-        const n = id === 'potion' ? potionCount() : G.S.player.bags.filter((b) => b.item.slot === (id === 'eat' ? 'food' : 'drink')).reduce((a, b) => a + b.n, 0);
-        btn.append(h('span', { class: 'cnt tnum' }, n));
-        if (id === 'potion') btn.setAttribute('aria-label', potionName());
-      }
-      let pressT = null, long = false;
-      btn.addEventListener('pointerdown', () => { long = false; pressT = setTimeout(() => { long = true; if (id === 'potion') openPotionPicker(); else abilityTip(id); }, 450); }); // the Potion's long-press picks what it drinks (#296)
-      btn.addEventListener('pointerup', () => clearTimeout(pressT));
-      btn.addEventListener('pointerleave', () => clearTimeout(pressT));
-      btn.addEventListener('contextmenu', (e) => e.preventDefault());
-      btn.addEventListener('click', () => { if (long) return; pressAbility(id); btn.classList.add('pressed'); setTimeout(() => btn.classList.remove('pressed'), 120); });
-      els.abs[id] = btn;
-      bar.append(btn);
+      bar.append(barButton(id, i));
     }
+  }
+  // one ability's button, in bar slot i (its key)
+  function barButton(id, i) {
+    const ab = D.ABILITIES[id];
+    const btn = h('button', { class: 'ab', 'aria-label': D.ABILITIES[barAb(id)].name }, img(barIcon(id)), h('div', { class: 'cd' }), h('div', { class: 'cdt tnum' }));
+    if (keysShown() && slotKey(i)) btn.append(h('span', { class: 'ab-key' }, slotKey(i))); // its key, once a key was used (#561)
+    if (ab.song) btn.append(h('div', { class: 'song' }, h('i', { class: 'beatz' }), h('i', { class: 'str' })), h('div', { class: 'verses' })); // a bard's song (#252)
+    if (id === 'eat' || id === 'drink' || id === 'potion') {
+      const n = id === 'potion' ? potionCount() : G.S.player.bags.filter((b) => b.item.slot === (id === 'eat' ? 'food' : 'drink')).reduce((a, b) => a + b.n, 0);
+      btn.append(h('span', { class: 'cnt tnum' }, n));
+      if (id === 'potion') btn.setAttribute('aria-label', potionName());
+    }
+    let pressT = null, long = false;
+    btn.addEventListener('pointerdown', () => { long = false; pressT = setTimeout(() => { long = true; if (id === 'potion') openPotionPicker(); else abilityTip(id); }, 450); }); // the Potion's long-press picks what it drinks (#296)
+    btn.addEventListener('pointerup', () => clearTimeout(pressT));
+    btn.addEventListener('pointerleave', () => clearTimeout(pressT));
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    btn.addEventListener('click', () => { if (long) return; pressAbility(id); btn.classList.add('pressed'); setTimeout(() => btn.classList.remove('pressed'), 120); });
+    els.abs[id] = btn;
+    return btn;
   }
   // a bard's song on its button (#252): a teal ring while it plays; the string along the bottom drains toward the gold
   // beat zone at its left end, and the button rings gold while the beat is on; the diamonds are verses, all gold when the
@@ -2412,12 +2436,12 @@
       if (C && G.pUnit && !G.pUnit.dead) for (const x of E.teleFor(C, G.pUnit)) for (const id of E.answersOf(G.pUnit, x.ans)) if (E.formOk(G.pUnit, id)) teleIds.add(id); /* only buttons usable in the form glow */
       for (const id in els.abs) {
         const btn = els.abs[id];
-        let p = 1, left = 0, nores = false, on = false;
+        let p = 1, left = 0, nores = false, on = false, have = 0; // have: the share of its cost you hold, drawn along the button's foot
         if (id === 'potion') {
           const lp = ((P.potionAt || 0) - now()) / 1000; if (lp > 0) { p = 1 - lp / 120; left = lp; }
           const ic = potionIcon(); if (btn.dataset.ic !== ic) { btn.dataset.ic = ic; const im = btn.querySelector('img'); if (im) im.src = art('icon', ic); } // follows your health in a fight
           { const pc = String(potionCount()), ce = btn.querySelector('.cnt'); if (ce && ce.textContent !== pc) { ce.textContent = pc; btn.setAttribute('aria-label', potionName()); } } /* the count follows it too (#597) */
-          nores = !P.bags.some((b) => b.item.slot === 'potion'); // none left: dimmed, showing 0 (#591)
+          btn.classList.toggle('off', !P.bags.some((b) => b.item.slot === 'potion')); // none left: dimmed, showing 0 (#591)
         }
         else if (C && G.pUnit && id !== 'eat' && id !== 'drink') {
           const u = G.pUnit, ab = D.ABILITIES[id];
@@ -2426,10 +2450,10 @@
             const cdEnd = u.cds[id] || 0;
             if (cdEnd > C.t) { p = 1 - (cdEnd - C.t) / ab.cd; left = cdEnd - C.t; }
             else { const b = E.busy(C, u, id); if (b) p = b.p; } // the cast and the global cooldown, whichever ends later (#249)
-            nores = E.abCost(ab, u) > u.res + 0.01;
+            const cost = E.abCost(ab, u); nores = cost > u.res + 0.01; if (nores) have = u.res / cost;
           }
         } else if (id !== 'eat' && id !== 'drink' && id !== 'attack' && id !== 'potion') {
-          nores = E.abCost(D.ABILITIES[id], P) > v.res + 0.01 && D.ABILITIES[id].target !== 'enemy';
+          const cost = E.abCost(D.ABILITIES[id], P); nores = cost > v.res + 0.01 && D.ABILITIES[id].target !== 'enemy'; if (nores) have = v.res / cost;
           const lc = (((P.cds || {})[id] || 0) - now()) / 1000; // a cooldown keeps running between fights
           if (lc > 0) { p = 1 - lc / D.ABILITIES[id].cd; left = lc; }
         }
@@ -2437,7 +2461,8 @@
         if (left > 0) btn._cd = true; else if (btn._cd) { btn._cd = false; btn.classList.remove('ready'); void btn.offsetWidth; btn.classList.add('ready'); setTimeout(() => btn.classList.remove('ready'), 700); }
         btn.querySelector('.cd').style.setProperty('--p', p);
         setTxt(btn.querySelector('.cdt'), left > 1.5 ? Math.ceil(left) : '');
-        btn.classList.toggle('nores', nores);
+        btn.classList.toggle('nores', nores); if (nores) btn.style.setProperty('--have', Math.round(have * 50) / 50);
+        btn.classList.toggle('cool', left > 0);
         btn.classList.toggle('on', on);
         const u2 = C && G.pUnit, lit = !!u2 && (E.lit(u2, id) || (u2.cp >= 5 && ((D.PROCS || {})[u2.cls] || []).some((pr) => pr.on.includes('cp5') && pr.lights.includes(id))));
         btn.classList.toggle('lit', lit); // a reaction lit this ability (v10.4)

@@ -5,6 +5,7 @@
  "bard.js",
  "interrupts.js",
  "prepatch.js",
+ "bars.js",
  "zones/elwynn.js",
  "zones/dunmorogh.js",
  "zones/teldrassil.js",
