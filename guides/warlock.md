@@ -18,7 +18,7 @@ A Warlock deals damage, mostly with curses and burns that keep hurting while you
 - [[Shadow Ward]] (level 14) and [[Death Coil]] (level 24) keep you alive when a fight goes badly.
 - [[Siphon Life]] (level 32) is one more spell over time; [[Conflagrate]] (level 34) an instant hit.
 - [[Choke Hex]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Demon Skin]] raises your armor for 30 min. From level 18, [[Demon Armor]] gives more armor, adds Stamina and replaces Demon Skin.

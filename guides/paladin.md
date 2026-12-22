@@ -25,7 +25,7 @@ A Paladin fights in melee with holy spells on top, and in a group fills two role
 - Spells with a cast time stop your weapon swings while you cast.
 - Mana only comes back once 5 sec have passed since your last spell that cost mana.
 - [[Stern Word]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Steadfast Aura]] on your party: armor for 30 min, free.

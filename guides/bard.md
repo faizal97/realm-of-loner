@@ -38,7 +38,7 @@ Played well, the three end up within 5% of each other for damage and for healing
 - [[Lullaby]] (level 10) puts nearby enemies (not bosses) to sleep for 3 sec, when more than you can handle come at once.
 - From level 16, [[Ballad of Blades]] hits your target and every enemy near it.
 - [[Sour Note]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Hearthsong]] (level 26) on your party: 30 Spirit and 22 Intellect for 30 min at level 60.

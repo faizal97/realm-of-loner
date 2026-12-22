@@ -33,7 +33,7 @@ Alone, in this order:
 - [[Intimidating Shout]] (level 24) makes everything within 8 m cower for 4 sec, not bosses.
 - [[Retaliation]] (level 18) hits back each melee attack for 15 sec, up to 12 times.
 - [[Hilt Bash]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Battle Shout]]: +140 attack power for your party for 2 min. It costs 10 rage, so cast it in a fight or just after one.

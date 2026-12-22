@@ -1962,14 +1962,14 @@
     const bar = els.bar;
     let slots = barSlots();
     // keep the usual button size: 7 per row (8 if it all fits on one), extra abilities wrap to a second row
-    const cols = slots.length === 8 ? 8 : 7;
+    const cols = slots.length === 8 ? 8 : 7, later = G.fight ? [] : barSlots(true); // later: what a fight puts in each place
     // a fight shows two rows, exploring one; the handle on the bar's top edge opens the rest (kept open on this device in fights)
     const exploring = app.classList.contains('explore'), rows = exploring ? 1 : 2, multi = slots.length > cols * rows;
     let collapsed = false; try { collapsed = multi && (exploring ? !ui.barOpen : localStorage.getItem('azsolo.barAll') !== '1'); } catch (e) { collapsed = multi; }
     // everything the buttons draw: when none of it changed, the bar stays as it is. Rebuilt on every game event, a button
     // under a finger was replaced between its pointerdown and its click, and frame() repainted every button
     const bags = G.S.player.bags, cnt = (sl) => bags.filter((b) => b.item.slot === sl).reduce((a, b) => a + b.n, 0);
-    const key = [collapsed, rows, !!G.fight, keysShown(), slots.map((id, i) => id ? id + ':' + barIcon(id) + ':' + D.ABILITIES[barAb(id)].name + ':' + slotKey(i) : '-').join(',') /* null: an empty slot */,
+    const key = [collapsed, rows, !!G.fight, keysShown(), slots.map((id, i) => id ? id + ':' + barIcon(id) + ':' + D.ABILITIES[barAb(id)].name + ':' + slotKey(i) : '-' + (later[i] || '')).join(',') /* null: an empty slot */,
       slots.includes('eat') ? cnt('food') : '', slots.includes('drink') ? cnt('drink') : '', slots.includes('potion') ? potionCount() + potionName() : ''].join('|');
     if (bar._k === key && bar.firstChild && els.abs) return;
     bar._k = key;
@@ -1995,6 +1995,7 @@
     if (G.fight && under.length) { for (const [id, i] of under) els.abPop.append(barButton(id, i)); app.append(els.abPop); } else els.abPop.remove();
     for (let k = 0; k < n; k++) {
       const [id, i] = show[k] || [null, k];
+      if (!id && show[k] && later[i]) { bar.append(h('button', { class: 'ab later', 'aria-label': `${D.ABILITIES[barAb(later[i])].name}: only in a fight`, onclick: () => toast('Only in a fight.') }, img(barIcon(later[i])))); continue; }
       if (!id) { const e = h('div', { class: 'ab empty' }); let t = null; e.addEventListener('pointerdown', () => { t = setTimeout(() => abilityTip(null), 450); }); e.addEventListener('pointerup', () => clearTimeout(t)); e.addEventListener('pointerleave', () => clearTimeout(t)); bar.append(e); continue; }
       bar.append(barButton(id, i));
     }
@@ -4235,9 +4236,9 @@
       title.querySelector('small').textContent = `${evDates('longnight')} · ${lwStatus('longnight')}`;
       evPage(b, 'longnight', [
         !live ? h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t))) : null,
-        live && st && st.ready ? h('button', { class: 'btn wide ln-ready', onclick: () => { const n = G.lnOpenDoor(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(E0.doors[n]).name}`); after(); } }, `Open door ${st.doors.length + 1}`) : null,
       ], [
-        ['doors', live ? 'Tonight' : 'Doors', () => [live ? lnTonight() : null, h('div', { class: 'sec-h' }, h('span', null, 'The calendar', h('button', { class: 'sec-i', 'aria-label': 'About the calendar', onclick: () => showDialog([h('h3', null, 'The calendar'), h('p', null, 'Each night\u2019s daily readies one door; two when you are behind. A wreath marks a look or the snow fox.'), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'ⓘ')), h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)),
+        ['doors', live ? (st && st.ready ? 'Tonight !' : 'Tonight') : 'Doors', () => [live ? lnTonight() : null, h('div', { class: 'sec-h' }, h('span', null, 'The calendar', h('button', { class: 'sec-i', 'aria-label': 'About the calendar', onclick: () => showDialog([h('h3', null, 'The calendar'), h('p', null, 'Each night\u2019s daily readies one door; two when you are behind. A wreath marks a look or the snow fox.'), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'ⓘ')), live && st && st.ready ? h('button', { class: 'chip gold', onclick: () => { const n = G.lnOpenDoor(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(E0.doors[n]).name}`); after(); } }, `Open door ${st.doors.length + 1}`)
+            : h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)),
           lnCalendar(after)]],
         ['hearth', 'Hearth', () => { const sg = G.lnStage(), kin = st ? st.kindling : 0, MON = (o) => `${o[1]} ${MONTHS[o[0] - 1]}`;
           return [h('div', { class: 'sec-h' }, 'Your hearth rank', h('small', null, `${kin} Kindling given`)),
@@ -5562,7 +5563,7 @@
         h('button', { class: 'btn alt', disabled: lvl >= max, onclick: () => { ui.trialLvl++; ui.sheetFn(); } }, '+')));
       { // the hero (v10.21): the last boss standing in its own room, so you see where you are going; and what it drops
         const pl = Dg ? Dg.pulls : A.pulls || [];
-        const hero = actHero(act, h('p', { class: 'brief-desc' }, A.desc || '')); if (hero) { if (Dg && Dg.raid) hero.classList.add('low'); b.append(hero); }
+        const hero = actHero(act, h('p', { class: 'brief-desc' }, A.desc || '')); if (hero) { if (trial || (Dg && Dg.raid)) hero.classList.add('low'); b.append(hero); }
         const drops = trial ? [] : [...new Set(pl.flatMap((p) => p.mobs.flatMap((m) => (D.MOBS[m].boss || m === A.boss) && D.MOBS[m].loot ? D.MOBS[m].loot : [])))].filter((id) => D.ITEMS[id] && G.canUseItem(D.ITEMS[id])), shown = drops.slice(0, 6), cells = (ids) => h('div', { class: 'brief-drops' }, ...ids.map((id) => { const it = G.copyItem(id); return itemCell(it, 1, { onTap: () => showItem(it), keep: true }); }));
         if (drops.length) b.append(h('div', { class: 'sec-h' }, 'Drops for you', drops.length > shown.length ? h('button', { class: 'chip', onclick: () => showDialog([h('h3', null, `Drops for you (${drops.length})`), cells(drops), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, `See all ${drops.length}`) : h('small', null, 'tap one to see it')), cells(shown));
       }
@@ -5582,7 +5583,7 @@
             if (F) rows.push(h('div', { class: 'eff', style: { fontSize: '13px' } }, `Effect: ${F.name}. ${F.desc(fit.lvl || 1, D.fxGrow(fit.fxScale, fit.effect))}`));
             const own = D.ITEMS[D.TRIAL_FIND[act]], fromAct = Object.keys(D.TRIAL_FIND).find((a) => D.TRIAL_FIND[a] === fid), from = fromAct ? D.ACTIVITIES[fromAct].name : fit.name;
             const why = fid === D.TRIAL_FIND[act] ? null : !G.canUseItem(own) ? `Your class can't use this dungeon's own find (${own.name}), so a timed run here can bring this one instead` : `You have this dungeon's own find (${own.name}), so a timed run here can bring this one instead`;
-            rows.push(h('div', { class: 'ai-note', style: { fontSize: '12px', margin: 0 } }, why ? `${why}: the find of ${from}.` : `This dungeon's own find.`));
+            if (why) rows.push(h('button', { class: 'ai-row', style: { textAlign: 'left', width: '100%' }, onclick: () => toast(`${why}: the find of ${from}.`, true) }, h('span', null, 'Find from ⓘ'), h('b', null, from)));
           } }
       } else {
         const cx = (P.codex || {})[act];
@@ -5597,7 +5598,7 @@
           row('Reward', `${Math.round((C.honor.base + C.honor.perLvl * L) * C.honor.win)} Honor for a win, ${Math.round(C.honor.base + C.honor.perLvl * L)} otherwise${L >= D.LEVEL_CAP ? `; ${C.marksAtCap.win} or ${C.marksAtCap.loss} Mentor Marks` : ''}`);
           const pv = G.pvpStats(); if (pv.bgPlayed) row('Your record', `${pv.bgWins || 0} wins in ${pv.bgPlayed}`); }
         if (Dg && G.par(Dg)) row('Par time', `${clockText(G.par(Dg))} · beat it: speed chest`);
-        if (Dg && !Dg.raid) row('Flawless', 'bonus for no wipes');
+        if (Dg) row('Flawless', 'bonus for no wipes');
         if (cx && cx.clears) row('Your record', `${cx.clears} clear${cx.clears > 1 ? 's' : ''}${cx.hard ? ` (${cx.hard} on Hard)` : ''}${cx.best ? ', best ' + clockText(cx.best) : ''}`);
         if (A.worldBoss) row('This week', G.worldBossLooted(act) ? `looted · a new world boss ${clockAt('week')}` : `its first kill drops its loot and ${G.WB_MARKS} Mentor Marks; after that, nothing · a new world boss ${clockAt('week')}`);
         if (G.isFeaturedDungeon(act)) row('Featured this week', `speed and no-wipe rewards ×${G.FD_MULT}; ${G.featuredDungeonClaimed() ? 'first-clear bonus taken' : `first clear: ${G.S.player.level >= D.LEVEL_CAP ? G.FD_MARKS + ' Mentor Marks' : 'gold and a green item'}`}`);
@@ -5606,16 +5607,14 @@
           row('Featured this week', G.featuredClaimed() ? `bonus taken · a new raid is featured ${clockAt('week')}` : `first clear: +${G.FEATURED_MARKS} Mentor Marks${looks ? ' and a set look' : ''}`);
         }
         if (hard) {
-          row('Hard', 'stronger enemies and one extra mechanic per boss');
-          row('Hard loot', `the first kill of each boss each week drops its items ${G.HARD_STEPS} upgrade steps up (+${G.HARD_STEPS * Math.round(D.UPGRADE.step * 100)} Item Power); after that, Normal items until Monday`);
+          row('Hard', 'stronger, +1 mechanic per boss');
+          rows.push(h('button', { class: 'ai-row', style: { width: '100%', textAlign: 'left' }, onclick: () => toast(`The first kill of each boss each week drops its items ${G.HARD_STEPS} upgrade steps up. After that, Normal items until Monday.`, true) }, h('span', null, 'Hard loot ⓘ'), h('b', null, `+${G.HARD_STEPS * Math.round(D.UPGRADE.step * 100)} Item Power, once a week per boss`)));
         }
-        const why = G.activityBlock(act); if (why && why !== 'hidden') row('Now', why);
       }
       b.append(h('div', { class: 'ai-box' }, ...rows));
       if (trial) {
-        b.append(h('div', { class: 'sec-h' }, 'Omens', h('small', null, om.length ? 'this week, at this level' : `from Trial ${Math.min(...Object.values(T.TIER_LVL))}`)));
-        if (!om.length) b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, 'No Omens at this level.'));
-        for (const key of om) { const O = T.OMENS[key]; b.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(abIcon(O.icon))), h('div', { class: 't' }, h('b', null, O.name), h('small', { style: { whiteSpace: 'normal' } }, O.rule)))); }
+        b.append(h(om.length ? 'button' : 'div', { class: 'row nav so-row', onclick: om.length ? () => openOmens(om) : null },
+          h('div', { class: 't' }, h('b', null, om.length ? `Omens: ${om.length}` : 'Omens: none'), h('small', null, om.length ? om.map((o) => T.OMENS[o].name).join(', ') : `From Trial ${Math.min(...Object.values(T.TIER_LVL))}`)), om.length ? h('span', { class: 'nav-arr' }, '›') : null));
       }
       // every pull, with the numbers you will meet (a Trial's at the level picked, Omens included)
       const Bs = Dg ? G.runBase(Dg, hard, trial) : {}, tm = Bs.trashMult || { hp: 1, dmg: 1 }, bmu = Bs.bossMult || { hp: 1, dmg: 1 };

@@ -20,7 +20,7 @@ A Rogue fights in melee: quick strikes build combo points, then a finisher spend
 - [[Feint]] (level 28): alone, the enemies attacking you stop for 2.5 sec. 10 sec cooldown.
 - [[Blind]] (level 32) stops an enemy for 8 sec, a second enemy out of the fight.
 - [[Throat Jab]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Talents
 You get your first point at level 10 and 51 by level 60. Assassination holds 17 points, Combat 18 and Subtlety 16: 51 in all, so at level 60 you have every talent. The order only matters while you level. The first reset is free; then 1g, 5g, 10g.

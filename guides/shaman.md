@@ -18,7 +18,7 @@ A Shaman fights with spells and totems from range and can heal or deal damage; y
 - Solo, most enemies fight you up close, so [[Fire Nova Totem]] (level 24) and [[Magma Totem]] (level 32) reach them.
 - Heal yourself with [[Healing Wave]] between fights. Spirit refills mana only 5 sec after your last spell.
 - [[Storm Snap]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Lightning Shield]] (level 8): three charges hit enemies who strike you in melee. Lasts 10 min or until used.

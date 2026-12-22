@@ -32,7 +32,7 @@ To stay alive:
 - [[Desperate Prayer]] (level 38) heals you at once for no mana, 3 min cooldown.
 - [[Vampiric Embrace]] (level 52) heals you over 20 sec for 316 mana, 20 sec cooldown.
 - [[Hush]] (level 6) cuts off an enemy's cast: free, 12 sec cooldown, no global cooldown. From level 10, casters out in the world cast a spell behind a red bar every 14 sec; missed, it hits twice as hard.
-- **Pull** on the Fight list brings a pack of 2 (3 from creature level 20) at once, each with half the health, damage and XP.
+- **Pull** on an enemy's row brings every enemy of that kind standing there, up to 5, each with half the health and damage and 40% of the XP. In a fight, **+1** adds one more the same way.
 
 ### Before every fight
 - [[Word of Fortitude]]: Stamina for 30 min. Cast in a fight, it reaches your group within 40 m; outside a fight only you get it.
