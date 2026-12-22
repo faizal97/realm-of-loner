@@ -1777,3 +1777,26 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .jr-tile { grid-template-columns: 1fr; grid-template-rows: none; justify-items: center; align-content: center; gap: 3px; min-height: 92px; padding: 6px 2px; text-align: center; }
 .jr-ic { grid-row: auto; align-self: auto; } .jr-tile b { font: 700 13px/1.15 var(--body); }
 .jr-marks { padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+
+/* ---------- shops, trades, talents, map, quests, festival pages: each fits one phone screen */
+.tabbar.flat { margin: 0; } .inv-tabs.tabbar.flat { margin: 0; } .inv-tabs.tabbar.flat button { font-size: 12px; padding-inline: 1px; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; } .pager .chip { min-width: 52px; min-height: 36px; padding: 2px; font-size: 18px; } .pager b { font: 700 13px var(--body); color: var(--muted); }
+.qm-price .money { font-size: 12px; }
+.pf-grid { gap: 6px 8px; } .pf-cell { align-content: start; } .pf-cell .slot { width: 48px; height: 48px; } .pf-cell.dim .slot img { opacity: .5; }
+.pf-n { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 25px; font: 600 11px/1.15 var(--body); text-align: center; overflow-wrap: anywhere; }
+.ab-tile.dim { opacity: .55; } .pf-tile { min-height: 84px; }
+.tl-tile { min-height: 92px; padding: 6px 3px; } .tl-tile b { font-size: 12.5px; line-height: 1.15; } .tl-tile.has { border-color: #3f7f3f; } .tl-tile.has small { color: #5fd46a; } .tl-tile.max { border-color: #b08a2a; } .tl-tile.max small { color: #ffd84a; }
+.dialog p.tl-next { text-align: left; color: #9fd6ff; } .dialog p.tl-lock { text-align: left; color: #d8b878; }
+.brief-hero { height: 140px; }
+.wk-feature .wk-art, .wk-feature .wk-emb, .wk-hero, .wk-hero.wide { aspect-ratio: 3 / 1; }
+.ev-panel .ln-cal { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding-bottom: 0; }
+.ev-panel .ln-door .n { font-size: 15px; } .ev-panel .ln-door small { bottom: 2px; font-size: 9.5px; letter-spacing: -.02em; }
+.wk-days { margin-bottom: 8px; } .wk-feature { margin-bottom: 8px; }
+.wk-slim .ic, .wk-slim .ic img { width: 34px; height: 34px; } [class*="sheet-week_fd"] .ev-story p { margin-block: 4px; }
+.brief-drops { margin-bottom: 0; } .sec-h .chip { min-height: 30px; padding-block: 2px; }
+.ev-run { gap: 6px; padding: 8px 10px; }
+.sheet-map .map svg { max-height: 385px; } .sheet-map .map svg[aria-label="World map"] { max-height: 470px; }
+.bags.mid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; } .bags.mid .slot { width: 100%; height: auto; aspect-ratio: 1; }
+.brief-hero.low { height: 104px; } .brief-hero.low .brief-desc { font-size: 12px; line-height: 1.25; } .brief-hero.low + .sec-h { margin-top: 0; } .brief-cta { margin-top: 6px; }
+.wk-hero.wide.ev-banner { aspect-ratio: 3.5 / 1; margin-bottom: 8px; }
+.vd-n { display: grid; gap: 2px; justify-items: center; }

@@ -214,3 +214,23 @@ test('the Hero sheet: Character, Abilities and Journey keep their long lists one
   assert.match(ab, /RC\.text\.map/); assert.match(ab, /'locked'/);
   assert.match(jr, /openNow/); assert.doesNotMatch(jr, /\.\.\.rows/);
 });
+
+// shops, trades, recipes and talents: a tap opens the card, only its button spends (screens-fit)
+test('vendors, the auction house, trainers and the Wakekeeper: a tap shows the card, only its button spends', () => {
+  for (const [name, buys] of [['openVendor', ['buy', 'buyBack']], ['openAuction', ['ahBuy', 'ahPost', 'ahCancel']], ['trainerBlock', ['trainProf']], ['lwShopList', ['lwBuy']]]) {
+    const src = fnSrc(name); for (const g of buys) assert.match(src, new RegExp(`G\\.${g}\\(`), `${name} still calls G.${g}`);
+    assert.match(src, /goodCell\(|ab-tile/); assert.match(src, /showDialog\(/);
+    assert.doesNotMatch(src, /onTap: \(\) => \{? ?G\./, `${name}: a tap on an item never spends`);
+  }
+  const tile = fnSrc('talentTile'); assert.doesNotMatch(tile, /learnTalent/); assert.match(fnSrc('talentCard'), /G\.learnTalent\(t\.id\)/);
+});
+test('long lists come in pages that wrap round and never open past the end', () => {
+  const run = (ui, list, per) => { const h = (t, a, ...k) => ({ t, a: a || {}, k }); return new Function('ui', 'h', fnSrc('pageOf') + '\n} return pageOf;')(ui, h)('x', list, per); };
+  const ui = { pages: null, sheetFn: () => {} }, list = Array.from({ length: 45 }, (_, i) => i);
+  assert.equal(run(ui, list.slice(0, 20), 20).bar, null);
+  let pg = run(ui, list, 20); assert.deepEqual(pg.items, list.slice(0, 20));
+  pg.bar.k[0].a.onclick(); pg = run(ui, list, 20); assert.deepEqual(pg.items, list.slice(40)); // back from the first page is the last
+  pg = run(ui, list.slice(0, 25), 20); assert.deepEqual(pg.items, list.slice(20, 25)); // the list got shorter
+  run(ui, list, 20).bar.k[2].a.onclick(); assert.deepEqual(run(ui, list, 20).items, list.slice(0, 20));
+  assert.deepEqual(run(ui, [], 20).items, []);
+});

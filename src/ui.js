@@ -2964,16 +2964,20 @@
       const P = G.S.player;
       const herePlace = (P.travel && P.travel.to) || P.place;
       const hereRegion = (D.PLACES[herePlace] || {}).region || 'elwynn', hereMap = mapOf(herePlace); // a place in Rumhook Bay opens Rumhook Bay's map (#136)
-      const tabs = h('div', { class: 'tabs' },
-        h('button', { class: ui.mapView === 'zone' ? 'on' : '', onclick: () => { ui.mapView = 'zone'; ui.sheetFn(); } }, 'Zone'),
-        h('button', { class: ui.mapView === 'world' ? 'on' : '', onclick: () => { ui.mapView = 'world'; ui.sheetFn(); } }, 'World'));
-      b.append(tabs);
-      if (ui.mapView === 'world') return worldMap(b, title, hereRegion);
       const region = ui.mapRegion && MAPS[ui.mapRegion] ? ui.mapRegion : hereMap;
+      b.append(tabRow([['zone', 'Zone'], ['roads', 'Roads out'], ['world', 'World']], ui.mapView, (k) => { ui.mapView = k; }));
+      if (ui.mapView === 'world') return worldMap(b, title, hereRegion);
       title.firstChild.textContent = mapName(region); { const sm = title.querySelector('small'); if (sm) sm.textContent = 'Tap a place to travel there'; }
       if (region !== hereMap) b.append(h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: () => { ui.mapRegion = null; ui.sheetFn(); } }, '← Back to ' + mapName(hereMap))));
       const MAP = MAPS[region];
       const cur = P.travel ? null : P.place;
+      if (ui.mapView === 'roads') { // the ways out of this zone, on their own tab so the map stays whole
+        const out = []; for (const a in MAP) for (const c in D.PLACES[a].links) if (!MAP[c] && !G.enemyTown(a) && !G.enemyTown(c)) out.push([a, c]);
+        const pg = pageOf('roads_' + region, out.sort((x, y) => (y[0] === cur) - (x[0] === cur)), 10);
+        put(b, h('div', { class: 'list' }, ...pg.items.map(([a, c]) => h('button', { class: 'row nav so-row', onclick: () => { if (cur === a) { G.travelTo(c); closeSheet(); } else routeDialog(c); } }, h('div', { class: 't' }, h('b', cur === a ? { style: { color: 'var(--gold)' } } : null, `${D.PLACES[a].name} → ${D.PLACES[c].name}`), h('small', null, `${D.PLACES[c].zone} · ${(D.PLACES[a].via || {})[c] || 'Road'} · ${G.travelSecs(a, c)} s`)), h('span', { class: 'nav-arr' }, '›')))), pg.bar,
+          out.length ? null : h('p', { class: 'so-note' }, 'No roads out of here.'));
+        return;
+      }
       const lines = [], nodes = [];
       const seen = new Set();
       for (const a in MAP) for (const c in D.PLACES[a].links) {
@@ -3034,13 +3038,9 @@
         if (cur && D.PLACES[cur].links[to] && !G.enemyTown(to)) { G.travelTo(to); closeSheet(); return; }
         routeDialog(to);
       });
-      const far = h('div', { class: 'chips' });
-      for (const a in MAP) for (const c in D.PLACES[a].links) if (!MAP[c] && !G.enemyTown(a) && !G.enemyTown(c)) far.append(h('button', { class: 'chip gold', onclick: () => { if (cur === a) { G.travelTo(c); closeSheet(); } else toast(`Go to ${D.PLACES[a].name} first.`); } }, `${D.PLACES[a].name} → ${D.PLACES[c].name}`, h('small', null, `${D.PLACES[c].zone} · ` + ((D.PLACES[a].via || {})[c] || 'Road') + ' · ' + G.travelSecs(a, c) + 's')));
       b.append(m, h('div', { style: { color: 'var(--muted)', fontSize: '13px' } }, 'Gold: you are here · !: quest · ?: hand-in · Anvil: trainer'),
         ...(G.huntRares ? G.huntRares() : []).filter((r) => MAP[r.place]).map((r) => { const up = huntUpAt.get(r.place) === r.key; // a tap: its facts, and when it was last seen
           return h('button', { class: 'map-hunt' + (up ? ' up' : ''), onclick: () => huntCard(r) }, `◆ ${D.MOBS[r.key].name}`, h('small', null, `${up ? 'Up now' : 'Not up'} · ${D.PLACES[r.place].name}`)); }));
-      // roads out of this zone, under the map so they never push it down
-      if (far.childNodes.length) b.append(h('div', { class: 'sec-h' }, 'Roads out of ' + mapName(region)), far);
     });
   }
 
@@ -3197,25 +3197,29 @@
       const sub = title && title.querySelector('small'); if (sub) sub.textContent = counts(); // fresh after a hand-in or Back
       if (G.rehearsalOpen()) b.append(h('button', { class: 'row', onclick: openRehearsal }, h('div', { class: 'ic' }, qmark('active')),
         h('div', { class: 't' }, h('b', { style: { color: conColor(G.REHEARSAL_LVL) } }, `[${G.REHEARSAL_LVL}] The Rehearsal`), h('small', null, 'Bard training · a practice fight')), h('div', { class: 'r' }, '›'))); // #256
-      if (!qs.length && !bs.length && !G.rehearsalOpen()) b.append(h('p', null, 'No quests. Look for a yellow ! or a Bounty Board in town.'));
-      if (bs.length) b.append(h('div', { class: 'sec-h' }, 'Quests', h('small', null, qs.length ? `${qs.length} of 20` : 'none yet: look for a yellow !')));
-      for (const qid of qs) {
+      // three short lists, ten to a page: your quests, your bounties, and where new quests are
+      const tab = ui.questTab || 'quests', list = h('div', { class: 'list' }), pg = pageOf('quests', qs, 10);
+      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New quests', '!']], tab, (k) => { ui.questTab = k; }));
+      if (tab === 'new') { questLeads(b); return; }
+      b.append(list);
+      if (tab === 'quests' && !qs.length) b.append(h('p', { class: 'so-note' }, 'No quests. Look for a yellow !'));
+      if (tab === 'bounties' && !bs.length) b.append(h('p', { class: 'so-note' }, 'No bounties. Take one at a Bounty Board in town.'));
+      if (tab === 'quests') for (const qid of pg.items) {
         const st = G.questState(qid);
         const Q = D.QUESTS[qid];
-        b.append(h('button', { class: 'row', onclick: () => openSheet('quest', Q.name, 'Level ' + Q.lvl, (bb) => { bb.append(...questDetail(qid)); bb.append(h('button', { class: 'btn alt', onclick: () => sheetBack(openQuests) }, 'Back')); }) },
+        list.append(h('button', { class: 'row so-row', onclick: () => openSheet('quest', Q.name, 'Level ' + Q.lvl, (bb) => { bb.append(...questDetail(qid)); bb.append(h('button', { class: 'btn alt', onclick: () => sheetBack(openQuests) }, 'Back')); }) },
           h('div', { class: 'ic' }, qmark(st === 'complete' ? 'ready' : 'active', null, Q.main)),
           h('div', { class: 't' }, h('b', { style: { color: conColor(Q.lvl) } }, `[${Q.lvl}] ${Q.name}`), h('small', null, st === 'complete' ? 'Complete. Return to ' + D.NPCS[Q.turnin].name : G.questProgress(qid).map((p) => `${p.have}/${p.n}`).join(' · '))),
           h('div', { class: 'r' }, '›')));
       }
       // bounties sit with your quests, each with its progress and where it is handed in (#109)
-      if (bs.length) {
-        b.append(h('div', { class: 'sec-h' }, 'Bounties', h('small', null, `${bs.length} of 6`)));
-        for (const x of bs) b.append(h('button', { class: 'row', onclick: () => openSheet('quest', `${x.weekly ? 'Weekly bounty' : 'Bounty'}: ${D.MOBS[x.mob].name}`, x.hubName, (bb) => bb.append(...bountyDetail(x))) },
+      if (tab === 'bounties') {
+        for (const x of bs) list.append(h('button', { class: 'row so-row', onclick: () => openSheet('quest', `${x.weekly ? 'Weekly bounty' : 'Bounty'}: ${D.MOBS[x.mob].name}`, x.hubName, (bb) => bb.append(...bountyDetail(x))) },
           h('div', { class: 'ic mob' }, img(mobArt(x.mob))),
           h('div', { class: 't' }, h('b', null, `${x.weekly ? 'Weekly: ' : ''}${x.n} ${D.MOBS[x.mob].name}`), h('small', null, x.complete ? `Complete. Hand in at ${x.hubName}` : `${x.prog}/${x.n} · from ${x.hubName}`)),
           h('div', { class: 'r' }, x.complete ? h('span', { class: 'pill ready' }, 'Ready') : '›')));
       }
-      questLeads(b);
+      if (tab === 'quests' && pg.bar) b.append(pg.bar);
     });
   }
   // the Mentor Quartermaster: five short tabs, goods in a grid, and nothing is bought before its card says what it is
@@ -3391,57 +3395,59 @@
       it.pw ? h('p', null, 'Its upgrades are lost with it.') : null, // #444
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: closeDialog }, 'Keep'), h('button', { class: 'btn alt', onclick: () => { closeDialog(); sell(); } }, 'Sell'))], true);
   }
+  // ---------- goods in a grid (vendors, the auction house, recipes): an icon with one line under it; a tap opens its card
+  const goodCell = (it, o) => h('button', { class: 'qm-cell' + (o.cls ? ' ' + o.cls : ''), 'aria-label': o.label || it.name, onclick: o.onTap },
+    h('span', { class: 'slot qb' + (it.q || 0) + (o.why ? ' cant' : '') }, img(art('icon', it.icon)), o.n > 1 ? h('span', { class: 'cnt tnum' }, o.n) : null, o.up ? h('span', { class: 'up' }, '▲') : null), o.under || null);
+  const priceTag = (c, short) => h('span', { class: 'qm-price tnum' + (short ? ' short' : ''), html: moneyHtml(c, true, c > 0) });
+  const aiFact = (l, v, bad) => h('div', { class: 'ai-row' + (bad ? ' bad' : '') }, h('span', null, l), h('b', { class: 'tnum' }, v));
+  const moneyFact = (l, c) => aiFact(l, h('span', { style: { color: 'inherit' }, html: moneyHtml(c, false, c > 0) }));
+  // a tab bar from [key, name, count]; the count sits under the name
+  const tabRow = (tabs, cur, pick) => h('div', { class: 'tabbar flat' + (tabs.some((t) => t[2] != null) ? ' inv-tabs' : ''), role: 'tablist', style: { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } },
+    ...tabs.map(([k, l, n]) => h('button', { class: k === cur ? 'on' : '', role: 'tab', 'aria-selected': String(k === cur), onclick: () => { pick(k); ui.sheetFn(); } }, l, n != null ? h('small', { class: 'tnum' }, n) : null)));
+  // a long list in pages, so a screen never scrolls: this page's items, and ‹ Page 1/3 › when there is more than one
+  function pageOf(key, list, per) {
+    ui.pages = ui.pages || {};
+    const n = Math.max(1, Math.ceil(list.length / per)), at = Math.min(ui.pages[key] || 0, n - 1), go = (d) => () => { ui.pages[key] = (at + d + n) % n; ui.sheetFn(); };
+    return { items: list.slice(at * per, (at + 1) * per), bar: n < 2 ? null : h('div', { class: 'pager' }, h('button', { class: 'chip', 'aria-label': 'Previous page', onclick: go(-1) }, '‹'), h('b', { class: 'tnum' }, `Page ${at + 1}/${n}`), h('button', { class: 'chip', 'aria-label': 'Next page', onclick: go(1) }, '›')) };
+  }
+  const put = (b, ...xs) => b.append(...xs.filter(Boolean)); // append() prints a null as text
   function openVendor(npc) {
-    ui.lastSale = null; ui.saleAt = 0;
+    ui.lastSale = null; ui.saleAt = 0; ui.vendTab = 'buy';
     if (G.S.flags.autoJunk) G.sellJunk(); // the setting (beta.3): greys sell as the vendor opens; they stay in Buy back
     openSheet('vendor', D.NPCS[npc].name, 'Money: ' + G.moneyText(G.S.player.money), (b, t) => {
-      const sub = t.querySelector('small'); sub.textContent = 'Money: '; // the rows have Buy, the Sell heading says how to sell (#466)
-      const cash = h('span', { class: 'vend-money' }, G.moneyText(G.S.player.money)); sub.append(cash);
+      const P = G.S.player, sub = t.querySelector('small'); sub.textContent = 'Money: ';
+      const cash = h('span', { class: 'vend-money' }, G.moneyText(P.money)); sub.append(cash);
       // the money answers the tap (#168): a gold flash once, where the eye checks
       // timed from the sale, so the re-renders a sale causes continue one flash instead of cutting it
       const since = Date.now() - (ui.saleAt || 0);
       if (since < 400) { cash.classList.add('money-flash'); cash.style.animationDelay = `-${since}ms`; }
-      // the last sale, in one line that each sale replaces (#168): never a stack of toasts over the slots being tapped
-      const ls = ui.lastSale;
-      // in the sheet's fixed header, under the money row, so it stays in sight while you tap the bag slots below
+      // the last sale, in one line that each sale replaces (#168), in the sheet's fixed header: never a stack of toasts over the slots being tapped
       t.querySelectorAll('.last-sale').forEach((x) => x.remove());
-      t.append(saleLine(ls));
-      const stock = G.vendorStock(npc);
-      const list = h('div', { class: 'list' });
-      // #598: a purchase you can't afford says so on the row you tapped, not in a toast far from it
-      const msg = ui.vendorMsg && Date.now() - ui.vendorMsg.at < 5000 ? ui.vendorMsg : null;
-      const buyHere = (it, n, cost) => {
-        const have = G.S.player.money; ui.vendorMsg = null;
-        if (have < cost * n) ui.vendorMsg = { id: it.id, at: Date.now(), text: `Need ${G.moneyText(cost * n)} (you have ${G.moneyText(have)}).` };
-        else G.buy(it, n);
-        ui.sheetFn();
-      };
-      for (const it of stock) {
-        const cost = it.cost || it.sell * 4;
-        const stack = G.stackable(it);
-        list.append(h('div', { class: 'row', style: { gridTemplateColumns: '34px 1fr auto' } },
-          h('button', { style: { padding: 0 }, onclick: () => showItem(it) }, itemIcon(it)),
-          h('button', { class: 't', style: { textAlign: 'left' }, onclick: () => showItem(it) }, h('b', { class: 'q' + it.q }, it.name), h('small', null, h('span', { html: moneyHtml(cost, false, cost > 0) + (stack ? ' each' : '') }), gearTag(it)),
-            msg && msg.id === it.id ? h('small', { class: 'red', style: { display: 'block', whiteSpace: 'normal' } }, msg.text) : null),
-          h('div', { class: 'btn-row', style: { flexWrap: 'nowrap' } },
-            h('button', { class: 'chip', onclick: () => buyHere(it, 1, cost) }, 'Buy'),
-            stack ? h('button', { class: 'chip', onclick: () => buyHere(it, 5, cost) }, '×5') : null)));
+      t.append(saleLine(ui.lastSale));
+      const bb = P.buyback || [], tab = ui.vendTab || 'buy';
+      b.append(tabRow([['buy', 'Buy'], ['sell', 'Sell'], ['back', `Buy back (${bb.length})`]], tab, (k) => { ui.vendTab = k; }));
+      if (tab === 'buy') {
+        // the card says what it is and what you can afford (#598); it stays open for what comes in stacks
+        const card = (it) => {
+          const cost = it.cost || it.sell * 4, stack = G.stackable(it), money = G.S.player.money, own = G.S.player.bags.filter((x) => x.item.id === it.id).reduce((n, x) => n + x.n, 0);
+          const buy = (n) => { G.buy(it, n); ui.sheetFn(); if (stack) card(it); else closeDialog(); };
+          showDialog([itemTip(it), h('div', { class: 'ai-box' }, moneyFact(stack ? 'Price each' : 'Price', cost), moneyFact('You have', money), stack ? aiFact('In your bags', String(own)) : null),
+            h('div', { class: 'btn-row' }, money < cost ? h('button', { class: 'btn why', disabled: true }, 'Need ', h('span', { html: moneyHtml(cost - money, false, true) }), ' more') : h('button', { class: 'btn', onclick: () => buy(1) }, 'Buy'),
+              stack ? h('button', { class: 'btn', disabled: money < cost * 5, onclick: () => buy(5) }, 'Buy 5') : null, h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true);
+        };
+        const pg = pageOf('vend_' + npc, G.vendorStock(npc), 20), rep = G.repairAllCost(); // #502
+        put(b, h('div', { class: 'qm-grid' }, ...pg.items.map((it) => { const cost = it.cost || it.sell * 4; return goodCell(it, { label: `${it.name}, ${G.moneyText(cost)}`, why: blockReason(it), up: !blockReason(it) && G.isUpgrade(it), cls: 'pf-cell', under: h('span', { class: 'vd-n' }, h('span', { class: 'pf-n' }, it.name), priceTag(cost, P.money < cost)), onTap: () => card(it) }); })), pg.bar,
+          h('button', { class: 'btn wide', disabled: !rep, onclick: () => { G.repairAll(false); ui.sheetFn(); } }, rep ? h('span', { html: 'Repair all · ' + moneyHtml(rep, false, true) }) : 'Nothing to repair'));
+      } else if (tab === 'sell') {
+        const junk = P.bags.filter((x) => x.item.q === 0 && G.sellable(x.item)).length; // a locked grey stays (#557)
+        b.append(h('button', { class: 'btn alt wide', disabled: !junk, onclick: () => { G.sellJunk(); ui.sheetFn(); } }, junk ? `Sell all grey items (${junk})` : 'No grey items to sell'),
+          h('div', { class: 'sec-h' }, 'Your bags', h('small', null, 'tap an item to sell it')), bagGrid((idx) => sellAsk(idx, () => ui.sheetFn()), true));
+      } else { // buyback (beta.3): tap to buy it back for what it sold for
+        b.append(h('div', { class: 'sec-h' }, 'Your last sales', h('small', null, `${bb.length}/${G.BUYBACK}`)));
+        if (!bb.length) b.append(h('p', { class: 'so-note' }, 'Nothing sold yet.'));
+        else b.append(h('div', { class: 'qm-grid' }, ...bb.map((x, i) => goodCell(x.item, { n: x.n, label: `${x.item.name}, ${G.moneyText(x.price)}`, under: priceTag(x.price, P.money < x.price), onTap: () => showDialog([itemTip(x.item), h('div', { class: 'ai-box' }, moneyFact('Price', x.price), moneyFact('You have', G.S.player.money)),
+          h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: G.S.player.money < x.price, onclick: () => { closeDialog(); G.buyBack(i); ui.sheetFn(); } }, 'Buy back'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true) }))));
       }
-      b.append(list);
-      const rep = G.repairAllCost(); // #502
-      b.append(h('button', { class: 'btn wide', disabled: !rep, onclick: () => { G.repairAll(false); ui.sheetFn(); } }, rep ? h('span', { html: 'Repair all · ' + moneyHtml(rep, false, true) }) : 'Nothing to repair'));
-      const bb = G.S.player.buyback || []; // buyback (beta.3): tap to buy it back for what it sold for
-      if (bb.length) {
-        b.append(h('div', { class: 'sec-h' }, 'Buy back', h('small', null, `last ${G.BUYBACK} sales · tap to buy`)));
-        const g = h('div', { class: invGridClass() });
-        bb.forEach((x, i) => g.append(itemCell(x.item, x.n, { dim: G.S.player.money < x.price, onTap: () => showDialog([h('h3', null, 'Buy back ', h('span', { class: 'q' + (x.item.q || 0) }, x.item.name + (x.n > 1 ? ' ×' + x.n : '')), '?'), h('p', { html: `For ${moneyHtml(x.price)}.` }),
-          h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); G.buyBack(i); ui.sheetFn(); } }, 'Buy back'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Cancel'))], true) })));
-        b.append(g);
-      }
-      b.append(h('div', { class: 'sec-h' }, 'Sell', h('small', null, 'tap an item to sell it')));
-      const junk = G.S.player.bags.filter((x) => x.item.q === 0 && G.sellable(x.item)).length; // a locked grey stays (#557)
-      b.append(h('button', { class: 'btn alt wide', disabled: !junk, onclick: () => { G.sellJunk(); ui.sheetFn(); } }, junk ? `Sell all grey items (${junk})` : 'No grey items to sell'));
-      b.append(bagGrid((idx) => sellAsk(idx, () => ui.sheetFn()), true));
     });
   }
 
@@ -3478,25 +3484,29 @@
   // filtered: the Bags screen, where the tabs pick what shows; empty slots only on All, so a tab is just its items
   function bagGrid(onTap, vendor, filtered) {
     const P = G.S.player, all = !filtered || (ui.invTab || 'all') === 'all';
-    const g = h('div', { class: invGridClass() });
+    const g = h('div', { class: vendor && P.bags.length > 56 ? 'bags compact' : invGridClass() });
     // a materials bag's free slots come last, marked, and a tap says what goes in them (beta.3)
     const matCap = G.bagCap() - G.gearCap(), matFree = matCap - Math.min(matCap, P.bags.filter((x) => G.isMatItem(x.item)).length), plainEnd = G.bagCap() - matFree;
-    for (let i = 0; i < (all ? G.bagCap() : P.bags.length); i++) {
+    for (let i = 0; i < (all && !vendor ? G.bagCap() : P.bags.length); i++) {
       const b = P.bags[i];
       if (!b) { g.append(i >= plainEnd ? h('button', { class: 'slot matslot', 'aria-label': 'Materials bag slot', onclick: () => toast('Materials bag: only trade goods go here (ore, herbs, cloth, leather, fish).', true) }) : h('div', { class: 'slot' })); continue; }
       if (filtered && !invShows(b.item)) continue;
       g.append(itemCell(b.item, b.n, { sel: ui.bagSel === i || (ui.sellPick && ui.sellPick.has(i)), pick: ui.sellPick && ui.sellPick.has(i), why: blockReason(b.item), keep: vendor && !G.sellable(b.item), onTap: () => onTap(i) }));
     }
-    if (!g.children.length) return h('p', { class: 'ai-note', style: { margin: '4px 0' } }, `${INV_NONE[ui.invTab]} in your bags.`);
+    if (!g.children.length) return h('p', { class: 'ai-note', style: { margin: '4px 0' } }, vendor ? 'Your bags are empty.' : `${INV_NONE[ui.invTab]} in your bags.`);
     return g;
   }
   // a bank's grid (#536): its items under the tab, then its free slots (on All); a tap moves the item
-  function invGrid(entries, cap, emptyText) {
-    const all = (ui.invTab || 'all') === 'all', g = h('div', { class: invGridClass() });
-    for (const e of entries) if (invShows(e.item)) g.append(itemCell(e.item, e.n, Object.assign({ why: e.dim ? null : blockReason(e.item) }, e)));
-    if (all) for (let i = entries.length; i < cap; i++) g.append(h('div', { class: 'slot' }));
+  // how big a bank's cells are: 7, 8 or 10 a row, the biggest that keeps both grids on screen
+  const gridFit = (a, c) => { const rows = (n) => Math.floor(a / n) + Math.floor(c / n) + 2; return invCompact() ? 'compact' : rows(7) <= 5 ? '' : rows(8) <= 6 ? 'mid' : 'compact'; };
+  // free slots stop at the end of a row (the heading has the count), and a full bank uses the small grid, so both grids stay on screen
+  function invGrid(entries, cap, emptyText, size) {
+    const all = (ui.invTab || 'all') === 'all', cols = size === 'compact' ? 10 : size === 'mid' ? 8 : 7, g = h('div', { class: 'bags ' + (size || '') });
+    const shown = entries.filter((e) => invShows(e.item)), pg = pageOf('inv_' + emptyText, shown, cols * (size !== 'compact' ? 5 : shown.length > 40 ? 3 : 4));
+    for (const e of pg.items) g.append(itemCell(e.item, e.n, Object.assign({ why: e.dim ? null : blockReason(e.item) }, e)));
+    if (all && !pg.bar) for (let i = entries.length, end = Math.min(cap, i + cols - (i % cols)); i < end; i++) g.append(h('div', { class: 'slot' }));
     if (!g.children.length) return h('div', { class: 'people' }, entries.length ? `${INV_NONE[ui.invTab]} here.` : emptyText);
-    return g;
+    return pg.bar ? h('div', null, g, pg.bar) : g;
   }
   // Throw away: grey junk goes at once; anything better asks first, since it is gone for good
   // gear upgrades (v10.3): show what the next step gives and what it costs, then buy it
@@ -3823,16 +3833,15 @@
   }
   // the keeper's wares: one row each with its price and whether you have it. buy: rows have a Buy button (at the keeper)
   function lwShopList(buy) {
-    const Ev = D.EVENTS.lanternwake, st = G.lw(), list = h('div', { class: 'list' });
-    for (const s of Ev.shop) {
-      const it = D.ITEMS[s.id], own = s.kind !== 'use' && G.lwOwned(s.id);
+    const Ev = D.EVENTS.lanternwake, st = G.lw();
+    return h('div', { class: 'qm-grid pf-grid' }, ...Ev.shop.map((s) => {
+      const it = D.ITEMS[s.id], own = s.kind !== 'use' && G.lwOwned(s.id), name = G.lwShopName(s), short = !!st && !own && st.candles < s.cost;
       const icon = s.kind === 'companion' ? 'companion_' + s.id : s.kind === 'title' ? 'journal' : it.icon;
       const sub = s.kind === 'look' ? `${it.slot === 'back' ? 'Back' : it.slot === 'chest' ? 'Chest' : 'Legs'} · cosmetic` : s.kind === 'companion' ? 'Companion · cosmetic' : s.kind === 'title' ? 'Title' : it.desc;
-      const short = st && !own && st.candles < s.cost;
-      const right = own ? h('span', { class: 'ok' }, 'Owned') : buy && st ? h('button', { class: 'chip gold', disabled: short, onclick: (e) => { e.stopPropagation(); G.lwBuy(s.id); ui.sheetFn && ui.sheetFn(); } }, short ? `Need ${s.cost}` : `Buy · ${s.cost}`) : `${s.cost} candles`;
-      list.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', icon))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[s.kind === 'use' ? 1 : 4].color } }, G.lwShopName(s)), h('small', { style: { whiteSpace: 'normal' } }, sub)), h('div', { class: 'r' }, right)));
-    }
-    return list;
+      const card = () => showDialog([h('div', { class: 'ab-head' }, img(art('icon', icon)), h('div', null, h('h3', null, name), h('small', null, sub))), h('div', { class: 'ai-box' }, aiFact('Price', nCandles(s.cost)), st ? aiFact('You have', nCandles(st.candles)) : null, own ? aiFact('Status', 'Owned') : null),
+        h('div', { class: 'btn-row' }, buy && st && !own ? h('button', { class: 'btn' + (short ? ' why' : ''), disabled: short, onclick: () => { closeDialog(); G.lwBuy(s.id); ui.sheetFn && ui.sheetFn(); } }, short ? `Need ${s.cost - st.candles} more` : 'Buy') : null, h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true);
+      return goodCell({ name, icon, q: s.kind === 'use' ? 1 : 4 }, { label: `${name}, ${own ? 'owned' : s.cost + ' candles'}`, onTap: card, under: h('span', { class: 'qm-price tnum' + (short ? ' short' : '') }, own ? '✓' : `${s.cost} candles`) });
+    }));
   }
   // the Wakekeeper's stall (in the NPC sheet)
   // the pre-patch's trade-in (#523): torn debt notes for the title or Mentor Marks
@@ -3874,9 +3883,9 @@
             factRow('Light the Way', String(E1.light), false, `Light a lantern at ${Ev.light} places out in the world. Once a day.`),
             factRow('Wickless Knight', String(E1.daily), false, 'Your first kill each day, on Normal and on Hard.')),
           live ? h('div', { class: 'ev-story' }, ...Ev.story.map((t) => h('p', null, t))) : null]],
-        ['rewards', 'Rewards', () => { const a = G.lwRec(), season = String(new Date().getFullYear());
-          return [h('div', { class: 'sec-h' }, 'Wares', h('small', null, live ? 'from Wakekeeper Ondine in towns' : 'back next Lanternwake')), lwShopList(false),
-            h('div', { class: 'sec-h' }, 'Collect', h('small', null, 'account-wide')), h('div', { class: 'list' },
+        ['rewards', 'Wares', () => { return [h('div', { class: 'sec-h' }, 'Wares', h('small', null, live ? 'from Wakekeeper Ondine in towns' : 'back next Lanternwake')), lwShopList(false)]; }],
+        ['collect', 'Collect', () => { const a = G.lwRec(), season = String(new Date().getFullYear());
+          return [h('div', { class: 'sec-h' }, 'Collect', h('small', null, 'account-wide')), h('div', { class: 'list' },
               rewardRow('mount_wickless_steed', 'Wickless Steed', 'Mount · Wickless Knight, daily loot', a.steed || `${a.steedKills}/${Ev.steedAt}`, true),
               rewardRow('lw_robe', 'Hard set', 'Cosmetic · Wickless Knight on Hard', `${Ev.set.length - G.lwHardLeft().length}/${Ev.set.length}`, true),
               rewardRow('event_lanternwake', `Keepsake: Lanternwake ${season}`, 'Your first Wickless Knight kill this year', a.keepsakes.includes(season) || 'Not yet')),
@@ -4079,12 +4088,12 @@
         x.reward ? factRow('Reward', x.reward) : null,
         factRow(x.kind === 'soon' ? 'Arrives' : 'Time', wkWhen(x)),
         p.of ? factRow('Done', `${p.n}/${p.of}`, p.n === p.of) : null));
-      b.append(h('div', { class: 'ev-story' }, ...x.text.map((t) => h('p', null, t))));
+      if (x.bonus !== 'featured_dungeons') b.append(h('div', { class: 'ev-story' }, ...x.text.map((t) => h('p', null, t))));
       if (x.bonus === 'featured_dungeons') { // this week's, worked out from the date; tap one for its briefing
         const mine = G.featuredDungeonFor(G.S.player.level), list = h('div', { class: 'list' });
         for (const k of G.featuredDungeons()) { const A = D.ACTIVITIES[k];
-          list.append(h('button', { class: 'row nav', onclick: () => openBriefing(k, false) }, actPic(A), h('div', { class: 't' }, h('b', null, A.name), h('small', null, `Level ${A.minLvl}–${A.maxLvl}${k === mine ? ' · for your level' : ''}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')))); }
-        b.append(h('div', { class: 'sec-h' }, 'This week', h('small', null, G.featuredDungeonClaimed() ? 'bonus taken' : 'first clear: bonus')), list);
+          list.append(h('button', { class: 'row nav so-row wk-slim', onclick: () => openBriefing(k, false) }, actPic(A), h('div', { class: 't' }, h('b', null, A.name), h('small', null, `Level ${A.minLvl}–${A.maxLvl}${k === mine ? ' · for your level' : ''}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')))); }
+        b.append(h('div', { class: 'sec-h' }, h('span', null, 'This week', h('button', { class: 'sec-i', 'aria-label': 'About Featured Dungeons', onclick: () => showDialog([h('h3', null, x.title), ...x.text.map((t) => h('p', null, t)), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, 'ⓘ')), h('small', null, G.featuredDungeonClaimed() ? 'bonus taken' : 'first clear: bonus')), list);
       }
       if ((x.steps || []).length) {
         const rows = h('div', { class: 'list' });
@@ -4177,10 +4186,9 @@
     return h('div', { class: 'ev-run' },
       h('div', { class: 'ev-run-h' }, actPic(A), h('div', { class: 't' }, h('b', null, A.name), h('small', null, `${A.size} players · level ${A.minLvl}–${A.maxLvl}, scaled to you`))),
       h('p', { class: 'ai-note' }, note), ...buttons,
-      h('details', { class: 'ev-fold' }, h('summary', null, 'Boss abilities', h('span', { class: 'nav-arr' }, '›')),
-        h('div', { class: 'ev-facts' }, ...rows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))),
+      h('button', { class: 'chip', onclick: () => showDialog([h('h3', null, 'Boss abilities'), h('div', { class: 'ev-facts' }, ...rows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))),
         hardRows.length ? h('div', { class: 'sec-h' }, 'Hard', h('small', null, 'after one Normal clear')) : null,
-        hardRows.length ? h('div', { class: 'ev-facts' }, ...hardRows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))) : null));
+        hardRows.length ? h('div', { class: 'ev-facts' }, ...hardRows.map((r) => factRow(r.name, `${r.when}: ${r.what}`))) : null, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')].filter(Boolean), true) }, 'Boss abilities'));
   }
   const rewardRow = (icon, name, sub, right, epic) => h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', icon))), h('div', { class: 't' }, h('b', epic ? { style: { color: D.QUALITY[4].color } } : null, name), h('small', { style: { whiteSpace: 'normal' } }, sub)), h('div', { class: 'r' }, right === true ? h('span', { class: 'ok' }, 'Owned') : right));
   function lnRunButtons(act, after) {
@@ -4206,9 +4214,9 @@
     const k = G.lnToday(), p = G.lnProgress(), E0 = LNE(), where = k === 'snow' ? 'Festival towns' : k === 'stew' && p.of === 1 ? 'A great hearth' : k === 'stew' && st.prog.cooked ? 'Chat' : 'Out in the world';
     return h('div', { class: 'ln-tonight' + (st.done ? ' done' : '') },
       h('div', { class: 'ln-tonight-h' }, img(art('icon', k === 'snow' ? 'ln_snowball' : k === 'stew' ? 'ln_stew' : 'ln_door')), h('div', { class: 't' }, h('small', null, 'Tonight'), h('b', null, G.LN_DAILY[k])),
-        h('button', { class: 'hint-btn', 'aria-label': 'How it works', onclick: () => showDialog([h('h3', null, G.LN_DAILY[k]), h('p', null, LN_HOW[k](E0)), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'i')),
+        h('button', { class: 'hint-btn', 'aria-label': 'How it works', onclick: () => showDialog([h('h3', null, G.LN_DAILY[k]), h('p', null, LN_HOW[k](E0)), h('p', null, `Where: ${where}`), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'i')),
       h('div', { class: 'ln-bar', role: 'progressbar', 'aria-valuenow': st.done ? p.of : p.n, 'aria-valuemax': p.of, 'aria-label': p.text }, h('i', { style: { width: Math.round(100 * (st.done ? 1 : p.n / p.of)) + '%' } })),
-      h('div', { class: 'ev-facts' }, factRow('Progress', st.done ? 'Done' : p.text.replace(/^[^:]*: /, ''), st.done), factRow('Where', where), factRow('Reward', `A door to open · ${E0.earn.daily} Kindling`)),
+      h('div', { class: 'ev-facts' }, factRow('Progress', st.done ? 'Done' : p.text.replace(/^[^:]*: /, ''), st.done), factRow('Reward', `A door to open · ${E0.earn.daily} Kindling`)),
       st.done ? null : h('button', { class: 'btn wide', onclick: lnGo }, k === 'knock' ? 'Answer a door' : k === 'snow' ? 'Find a snowball round' : 'Go'));
   }
   // a vertical track: each step's mark on a line, the reward beside it, and a "You" marker where you stand
@@ -4226,17 +4234,17 @@
       const E0 = LNE(), live = G.lnOn(), st = G.ln(), after = () => ui.sheetFn();
       title.querySelector('small').textContent = `${evDates('longnight')} · ${lwStatus('longnight')}`;
       evPage(b, 'longnight', [
-        live ? lnTonight() : h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t))),
+        !live ? h('div', { class: 'ev-story ln' }, ...E0.story.map((t) => h('p', null, t))) : null,
         live && st && st.ready ? h('button', { class: 'btn wide ln-ready', onclick: () => { const n = G.lnOpenDoor(); if (n != null) toast(`Door ${n + 1}: ${lnDoorReward(E0.doors[n]).name}`); after(); } }, `Open door ${st.doors.length + 1}`) : null,
       ], [
-        ['doors', 'Doors', () => [h('div', { class: 'sec-h' }, 'The calendar', h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)),
-          h('p', { class: 'ai-note' }, 'Each night\u2019s daily readies one door; two when you are behind. A wreath marks a look or the snow fox.'), lnCalendar(after)]],
+        ['doors', live ? 'Tonight' : 'Doors', () => [live ? lnTonight() : null, h('div', { class: 'sec-h' }, h('span', null, 'The calendar', h('button', { class: 'sec-i', 'aria-label': 'About the calendar', onclick: () => showDialog([h('h3', null, 'The calendar'), h('p', null, 'Each night\u2019s daily readies one door; two when you are behind. A wreath marks a look or the snow fox.'), h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'OK')], true) }, 'ⓘ')), h('small', null, st ? `${st.doors.length}/${E0.doors.length} open` : `${E0.doors.length} doors, 15–30 Dec`)),
+          lnCalendar(after)]],
         ['hearth', 'Hearth', () => { const sg = G.lnStage(), kin = st ? st.kindling : 0, MON = (o) => `${o[1]} ${MONTHS[o[0] - 1]}`;
           return [h('div', { class: 'sec-h' }, 'Your hearth rank', h('small', null, `${kin} Kindling given`)),
             lnTrack(E0.ranks.map((r) => { const rw = r.reward.title ? { icon: 'journal', name: G.titleName(D.TITLES.find((t) => t.id === r.reward.title), G.S.player.name) } : { icon: D.ITEMS[r.reward.item].icon, name: `${D.ITEMS[r.reward.item].name} x${r.reward.n}` };
               return { at: r.at, label: String(r.at), icon: rw.icon, name: r.name, sub: rw.name }; }), kin, `You: ${kin}`),
-            h('div', { class: 'sec-h' }, 'The town', h('small', null, 'changes on these days')),
-            lnTrack(E0.stages.map((x, i) => ({ at: i + 1, label: MON(x.on), icon: 'ln_hearth', name: x.name, sub: x.text, doneText: ' ' })), sg, sg ? `Now: ${E0.stages[sg - 1].name}` : 'Now'),
+            h('button', { class: 'row nav so-row', onclick: () => showDialog([h('h3', null, 'The town'), lnTrack(E0.stages.map((x, i) => ({ at: i + 1, label: MON(x.on), icon: 'ln_hearth', name: x.name, sub: x.text, doneText: ' ' })), sg, sg ? `Now: ${E0.stages[sg - 1].name}` : 'Now'), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) },
+              h('div', { class: 't' }, h('b', null, 'The town'), h('small', null, `${sg ? E0.stages[sg - 1].name : 'Not started'} · ${sg}/${E0.stages.length}`)), h('span', { class: 'nav-arr' }, '›')),
             h('div', { class: 'ev-facts' }, factRow('Kindling', 'From everything you do', false, 'Kills that still give XP, quests, dungeon bosses and the dailies all add Kindling to the town hearth. No daily cap.'))]; }],
         ['collect', 'Collect', () => { const a = G.lnRec(), season = st ? st.season.replace(/^test-/, '') : String(new Date().getFullYear()), bar = (n, of) => h('span', { class: 'ln-mini', 'aria-label': `${n}/${of}` }, h('i', { style: { width: Math.round(100 * Math.min(1, n / of)) + '%' } }), `${n}/${of}`);
           return [h('div', { class: 'sec-h' }, 'Collect', h('small', null, 'account-wide')), h('div', { class: 'list' },
@@ -4722,64 +4730,72 @@
       const over = P.bank.length - G.bankSlots(); // rewards and expired auctions are never lost: they may overfill the bank (issue #25)
       title.querySelector('small').textContent = over > 0 ? `${P.bank.length} items in ${G.bankSlots()} slots · ${P.bags.length}/${G.bagCap()} in your bags · tap to move` : `${P.bank.length}/${G.bankSlots()} in the bank · ${P.bags.length}/${G.bagCap()} in your bags · tap to move`;
       if (over > 0) b.append(h('p', { class: 'ai-note', style: { margin: '0 0 6px' } }, `${P.bank.length} items in ${G.bankSlots()} slots: ${over} over from rewards. Take something out to deposit again.`));
-      { const n = P.bankTabs || 0, c = G.BANK_TAB_COST[n]; if (c != null) b.append(h('button', { class: 'btn alt wide tool-btn', disabled: P.money < c, onclick: () => { G.buyBankTab(); ui.sheetFn(); } }, h('span', { html: `Buy bank tab ${n + 1} (+${G.BANK_TAB} slots) · ` + moneyHtml(c, false, true) }))); } // #506
+      const small = gridFit(P.bank.length, P.bags.length);
       // a grid like the bags (#536), so a whole tab shows at once; the tabs filter both grids
       b.append(invTabs(P.bank.concat(P.bags).map((x) => x.item)), capHead('In the bank', P.bank.length, G.bankSlots(), 'tap to take'));
-      b.append(invGrid(P.bank.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankWithdraw(i); ui.sheetFn(); } })), G.bankSlots(), 'Empty. Keep gear sets, quest leftovers and heirlooms here.'));
+      b.append(invGrid(P.bank.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankWithdraw(i); ui.sheetFn(); } })), G.bankSlots(), 'Empty. Keep gear sets, quest leftovers and heirlooms here.', small));
       b.append(capHead('Your bags', P.bags.length, G.bagCap(), 'tap to store'));
-      b.append(invGrid(P.bags.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankDeposit(i); ui.sheetFn(); } })), G.bagCap(), 'Your bags are empty.'));
+      b.append(invGrid(P.bags.map((x, i) => ({ item: x.item, n: x.n, onTap: () => { G.bankDeposit(i); ui.sheetFn(); } })), G.bagCap(), 'Your bags are empty.', small));
     });
   }
   // Store materials and Sort (beta.3): trade goods go onto their bank stacks in one tap; Sort merges and orders the bank
   function bankTools(acct) {
     const P = G.S.player, mats = P.bags.filter((x) => x.item.slot === 'mat' && G.stackable(x.item) && !G.isQuestItem(x.item.id) && (!acct || G.abankTakes(x.item))).length;
     const store = () => { const r = acct ? G.abankStoreMats() : G.bankStoreMats(); if (!r.moved) toast(acct ? 'The account bank is full.' : 'Your bank is full.'); else toast(r.left ? `Stored ${r.moved}. ${r.left} didn't fit.` : `Stored ${r.moved}.`, !r.left); ui.sheetFn(); };
-    return h('div', { class: 'btn-row tool-row' }, h('button', { class: 'btn alt', disabled: !mats, onclick: store }, mats ? `Store materials (${mats})` : 'No materials to store'),
-      acct ? null : h('button', { class: 'btn alt', disabled: (P.bank || []).length < 2, onclick: () => { toast(G.sortBank() ? 'Bank sorted.' : 'Already sorted.', true); ui.sheetFn(); } }, 'Sort bank'));
+    // the next tab (#506): its price on the button, and a card before you pay
+    const bank = acct ? G.abank() : null, n = acct ? bank.tabs : P.bankTabs || 0, c = (acct ? G.ABANK_TAB_COST : G.BANK_TAB_COST)[n], more = acct ? G.ABANK_TAB : G.BANK_TAB, have = acct ? G.account().marks : P.money;
+    const price = (v) => (acct ? `${v} ✦` : h('span', { style: { color: 'inherit' }, html: moneyHtml(v, false, v > 0) }));
+    const buyTab = () => showDialog([h('h3', null, `Buy ${acct ? 'account' : 'bank'} tab ${n + 1}?`), h('div', { class: 'ai-box' }, aiFact('Slots', `+${more}`), aiFact('Price', price(c)), aiFact('You have', price(have))),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: have < c, onclick: () => { closeDialog(); if (acct) G.abankBuyTab(); else G.buyBankTab(); ui.sheetFn(); } }, 'Buy'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true);
+    return h('div', { class: 'btn-row tool-row' }, h('button', { class: 'btn alt', disabled: !mats, onclick: store }, `Store mats (${mats})`),
+      c == null ? null : h('button', { class: 'btn alt', onclick: buyTab }, `+${more} slots`),
+      acct ? null : h('button', { class: 'btn alt', disabled: (P.bank || []).length < 2, onclick: () => { toast(G.sortBank() ? 'Bank sorted.' : 'Already sorted.', true); ui.sheetFn(); } }, 'Sort'));
   }
   // the Account tab: what every character on the account shares (#286); only what you could sell goes in
   function accountBank(b, title) {
     const P = G.S.player, bank = G.abank(), view = ABANK.view(bank), cap = G.abankSlots(bank), used = ABANK.slots(bank);
     title.querySelector('small').textContent = `Account bank: ${used}/${cap} · Shared by every character`;
-    { const n = bank.tabs, c = G.ABANK_TAB_COST[n], have = G.account().marks;
-      if (c != null) b.append(h('button', { class: 'btn alt wide', disabled: have < c, onclick: () => { G.abankBuyTab(); ui.sheetFn(); } }, `Buy account tab ${n + 1} (+${G.ABANK_TAB} slots) · ${c} Mentor Marks`)); }
     const info = h('button', { class: 'sec-i', 'aria-label': 'About the account bank', onclick: () => toast('Every character on this account can take from it. With cloud save on, it follows you to your other devices.') }, 'ⓘ');
     const cells = [];
     for (const g of view) { // shown in stacks of 20, like the bags, so the cells add up to the slots used
       let left = g.n;
       do { const n = g.stack ? Math.min(ABANK.STACK, left) : g.n; cells.push({ item: g.item, n, onTap: () => { G.abankWithdraw(g.key, n); ui.sheetFn(); } }); left -= n; } while (g.stack && left > 0);
     }
+    const small = gridFit(cells.length, P.bags.length);
     b.append(invTabs(cells.map((c) => c.item).concat(P.bags.map((x) => x.item))), capHead('In the account bank', used, cap, 'tap to take', info));
-    b.append(invGrid(cells, cap, 'Empty. Anything you could sell can go here, for any of your characters to take.'));
+    b.append(invGrid(cells, cap, 'Empty. Anything you could sell can go here, for any of your characters to take.', small));
     b.append(capHead('Your bags', P.bags.length, G.bagCap(), 'tap to store'));
     // what can't be shared is dimmed, and a tap says why instead of moving it
-    b.append(invGrid(P.bags.map((x, i) => { const ok = G.abankTakes(x.item); return { item: x.item, n: x.n, dim: !ok, onTap: () => { if (!ok) return toast(`${x.item.name} can't be shared. Only what you could sell on the auction house goes in.`); G.abankDeposit(i); ui.sheetFn(); } }; }), G.bagCap(), 'Your bags are empty.'));
+    b.append(invGrid(P.bags.map((x, i) => { const ok = G.abankTakes(x.item); return { item: x.item, n: x.n, dim: !ok, onTap: () => { if (!ok) return toast(`${x.item.name} can't be shared. Only what you could sell on the auction house goes in.`); G.abankDeposit(i); ui.sheetFn(); } }; }), G.bagCap(), 'Your bags are empty.', small));
   }
   function openAuction() {
     ui.ahTab = ui.ahTab || 'browse';
     openSheet('auction', 'Auction House', ' ', (b, title) => {
-      const P = G.S.player, S = G.S;
+      const P = G.S.player, S = G.S, mine = (S.ah && S.ah.mine) || [];
       title.querySelector('small').textContent = `Your money: ${G.moneyText(P.money)}`;
-      const tab = (id, label) => h('button', { class: 'chip' + (ui.ahTab === id ? ' gold' : ''), onclick: () => { ui.ahTab = id; ui.sheetFn(); } }, label);
-      b.append(h('div', { class: 'chips' }, tab('browse', 'Browse'), tab('sell', 'Sell'), tab('mine', `My auctions (${((S.ah && S.ah.mine) || []).length})`)));
-      const list = h('div', { class: 'list' });
+      b.append(tabRow([['browse', 'Browse'], ['sell', 'Sell'], ['mine', `My auctions ${mine.length}/8`]], ui.ahTab, (k) => { ui.ahTab = k; }));
       if (ui.ahTab === 'browse') {
-        for (const l of G.ahListings()) list.append(itemRow(l.item, l.n || 1, G.moneyText(l.price), () => showDialog([h('h3', null, `Buy ${l.item.name}?`), compareBlock ? compareBlock(l.item) : null, h('p', null, `From ${l.seller} for ${G.moneyText(l.price)}.`),
-          h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); G.ahBuy(l.id); ui.sheetFn(); } }, 'Buy'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Cancel'))], true), (D.GEAR_SLOTS.includes(l.item.slot) ? `Level ${l.item.lvl} ${D.SLOT_LABEL[l.item.slot]} · ${l.seller}` : `${TRADE_LABEL[l.item.slot] || 'Trade goods'} · ${l.seller}`) + (G.isUpgrade(l.item) ? ' · ▲ upgrade' : '')));
-        b.append(h('p', { class: 'ai-note' }, 'Listings from other players on the realm. New ones arrive every half hour.'));
+        const all = G.ahListings(), KIND = [['all', 'All', () => true], ['up', 'Upgrades', (it) => G.isUpgrade(it)], ['gear', 'Gear', (it) => invKind(it) === 'gear'], ['mat', 'Materials', (it) => invKind(it) === 'mat'], ['use', 'Use', (it) => invKind(it) === 'use']];
+        const cur = KIND.find(([k]) => k === ui.ahKind) || KIND[0], pg = pageOf('ah_' + cur[0], all.filter((l) => cur[2](l.item)), 20);
+        const card = (l) => showDialog([itemTip(l.item), h('div', { class: 'ai-box' }, D.GEAR_SLOTS.includes(l.item.slot) ? null : aiFact('Type', TRADE_LABEL[l.item.slot] || 'Trade goods'), l.n > 1 ? aiFact('Amount', String(l.n)) : null, aiFact('Seller', l.seller), moneyFact('Price', l.price), moneyFact('You have', G.S.player.money)),
+          h('div', { class: 'btn-row' }, G.S.player.money < l.price ? h('button', { class: 'btn why', disabled: true }, 'Need ', h('span', { html: moneyHtml(l.price - G.S.player.money, false, true) }), ' more') : h('button', { class: 'btn', onclick: () => { closeDialog(); G.ahBuy(l.id); ui.sheetFn(); } }, 'Buy'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true);
+        put(b, tabRow(KIND.map(([k, l, f]) => [k, l, all.filter((x) => f(x.item)).length]), cur[0], (k) => { ui.ahKind = k; }),
+          pg.items.length ? h('div', { class: 'qm-grid' }, ...pg.items.map((l) => goodCell(l.item, { n: l.n, label: `${l.item.name}, ${G.moneyText(l.price)}`, why: blockReason(l.item), up: !blockReason(l.item) && G.isUpgrade(l.item), under: priceTag(l.price, P.money < l.price), onTap: () => card(l) }))) : h('p', { class: 'so-note' }, cur[0] === 'up' ? 'No upgrades for you right now.' : 'None right now.'),
+          pg.bar, h('p', { class: 'so-note' }, 'New listings: every half hour'));
       } else if (ui.ahTab === 'sell') {
-        P.bags.forEach((x, i) => { if (!G.ahTrade(x.item)) return; const v = G.ahValue(x.item) * x.n;
-          // each price shows its facts (issue #20): how likely it sells within a day, and the deposit; no button is picked for you
-          const dep = G.ahDeposit(x.item, x.n), odds = (f) => { const c = G.ahSellChance(f); return c >= 0.95 ? 'almost surely' : c <= 0.05 ? 'hardly ever' : `about ${Math.round(c * 10)} in 10`; };
-          list.append(itemRow(x.item, x.n, G.moneyText(v), () => showDialog([h('h3', null, `Sell ${x.item.name}`), x.item.pw ? h('p', null, 'Its upgrades are lost with it.') : null, h('div', { class: 'ai-box' }, ...[['Usual price', G.moneyText(v)], ['Deposit', `${G.moneyText(dep)} · back if it sells`], ['House cut', '5%']].map(([k, val]) => h('div', { class: 'ai-row' }, h('span', null, k), h('b', null, val)))), // label + value (#466)
-            h('div', { class: 'list' }, ...[0.8, 1, 1.3, 1.6].map((f) => h('button', { class: 'row', onclick: () => { closeDialog(); G.ahPost(i, Math.round(v * f)); ui.sheetFn(); } }, h('div', { class: 't' }, h('b', null, G.moneyText(Math.round(v * f))), h('small', null, `Sells within a day: ${odds(f)}`))))),
-            h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Cancel')], true), `Vendor pays ${G.moneyText((x.item.sell || 1) * x.n)}`)); });
-        if (!list.children.length) list.append(h('div', { class: 'people' }, 'Nothing in your bags to sell. Gear, trade goods, potions and bags can go up for auction.'));
+        const goods = P.bags.map((x, i) => ({ x, i })).filter(({ x }) => G.ahTrade(x.item)), pg = pageOf('ah_sell', goods, 20);
+        // each price shows its facts (issue #20): how likely it sells within a day, and the deposit; no button is picked for you
+        const card = ({ x, i }) => { const v = G.ahValue(x.item) * x.n, dep = G.ahDeposit(x.item, x.n), odds = (f) => { const c = G.ahSellChance(f); return c >= 0.95 ? 'almost surely' : c <= 0.05 ? 'hardly ever' : `about ${Math.round(c * 10)} in 10`; };
+          showDialog([h('h3', null, `Sell ${x.item.name}${x.n > 1 ? ' ×' + x.n : ''}`), x.item.pw ? h('p', null, 'Its upgrades are lost with it.') : null, h('div', { class: 'ai-box' }, ...[['Usual price', G.moneyText(v)], ['Vendor pays', G.moneyText((x.item.sell || 1) * x.n)], ['Deposit', `${G.moneyText(dep)} · back if it sells`], ['House cut', '5%']].map(([k, val]) => aiFact(k, val))), // label + value (#466)
+            h('div', { class: 'list' }, ...[0.8, 1, 1.3, 1.6].map((f) => h('button', { class: 'row', style: { gridTemplateColumns: '1fr' }, onclick: () => { closeDialog(); G.ahPost(i, Math.round(v * f)); ui.sheetFn(); } }, h('div', { class: 't' }, h('b', null, G.moneyText(Math.round(v * f))), h('small', null, `Sells within a day: ${odds(f)}`))))),
+            h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true); };
+        if (!goods.length) b.append(h('p', { class: 'so-note' }, 'Nothing in your bags to sell. Gear, trade goods, potions and bags can go up for auction.'));
+        else put(b, h('div', { class: 'sec-h' }, 'Your bags', h('small', null, 'usual price · tap to sell')), h('div', { class: 'qm-grid' }, ...pg.items.map((g) => { const v = G.ahValue(g.x.item) * g.x.n; return goodCell(g.x.item, { n: g.x.n, label: `${g.x.item.name}, usual price ${G.moneyText(v)}`, under: priceTag(v), onTap: () => card(g) }); })), pg.bar);
       } else {
-        ((S.ah && S.ah.mine) || []).forEach((a, i) => list.append(itemRow(a.item, a.n || 1, G.moneyText(a.price), () => showDialog([h('h3', null, `Cancel your auction of ${a.item.name}?`), a.deposit ? h('p', null, `The house keeps the deposit: ${G.moneyText(a.deposit)}.`) : null, h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); G.ahCancel(i); ui.sheetFn(); } }, 'Cancel auction'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Keep'))], true), `Posted ${Math.max(1, Math.round((Date.now() - a.postedAt) / 60000))} min ago · ${Math.max(0, Math.round((a.expires - Date.now()) / 3600000))}h left`)));
-        if (!list.children.length) list.append(h('div', { class: 'people' }, 'You have no auctions. Post gear from the Sell tab; it sells while you play or while you are away.'));
+        const list = h('div', { class: 'list' });
+        mine.forEach((a, i) => list.append(itemRow(a.item, a.n || 1, G.moneyText(a.price), () => showDialog([h('h3', null, `Cancel your auction of ${a.item.name}?`), a.deposit ? h('p', null, `The house keeps the deposit: ${G.moneyText(a.deposit)}.`) : null, h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); G.ahCancel(i); ui.sheetFn(); } }, 'Cancel auction'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Keep'))], true), `Posted ${Math.max(1, Math.round((Date.now() - a.postedAt) / 60000))} min ago · ${Math.max(0, Math.round((a.expires - Date.now()) / 3600000))}h left`)));
+        b.append(mine.length ? list : h('p', { class: 'so-note' }, 'No auctions. Post from the Sell tab; they sell while you are away too.'));
       }
-      b.append(list);
     });
   }
   // ---------- Fishing and Cooking minigames (v10.9). Playing well gives a bonus; Auto always gives the normal result.
@@ -4873,23 +4889,17 @@
   function profBar(p) { return h('div', { class: 'bar thin', style: { marginTop: '4px' } }, h('i', { style: { width: Math.round(p.skill / p.max * 100) + '%', background: '#4f9a4a' } })); }
   function trainerBlock(b) {
     const P = G.S.player, profs = G.profs(), n = G.primaryCount();
-    const rowFor = (id, full) => {
-      const Pd = D.PROFESSIONS[id], p = profs[id], R = G.nextRank(id);
-      const sub = p ? `${p.skill}/${p.max} · ` + (R ? (R.ok ? `${R.name} training: ${G.moneyText(R.cost)}` : P.level < R.lvl ? `${R.name} at level ${R.lvl}` : `${R.name} at skill ${R.skill}`) : `${(D.PROF_RANKS.find((r) => r.max === p.max) || {}).name || 'Fully trained'}, the highest rank`)
-        : (full ? 'Unlearn a profession to learn this' : P.level < R.lvl ? `From level ${R.lvl}` : `${Pd.desc} Training: ${G.moneyText(R.cost)}.`);
-      return h('button', { class: 'row', disabled: !R || !R.ok || (!p && full), onclick: () => { G.trainProf(id); ui.sheetFn(); } },
-        h('div', { class: 'ic' }, img(art('icon', Pd.icon))),
-        h('div', { class: 't' }, h('b', { style: { color: p ? '#ffd100' : 'var(--text)' } }, Pd.name + (p ? ` (${D.PROF_RANKS[G.profRank(id)].name})` : '')), h('small', { style: { whiteSpace: 'normal' } }, sub)),
-        h('div', { class: 'r' }, R && R.ok && (p || !full) ? 'Train' : ''));
-    };
-    b.append(h('div', { class: 'sec-h' }, 'Professions', h('small', null, `${n}/${D.PROF_MAX} learned`)));
-    if (n >= D.PROF_MAX) b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => openProfessions() }, 'Unlearn a profession…'))); // the way to free a slot (#145)
-    const list = h('div', { class: 'list' });
-    for (const id in D.PROFESSIONS) if (!D.isSecondary(id)) list.append(rowFor(id, n >= D.PROF_MAX));
-    // Cooking and Fishing (v10.9): on top of your two, for anyone
-    const sec = h('div', { class: 'list' });
-    for (const id in D.PROFESSIONS) if (D.isSecondary(id)) sec.append(rowFor(id, false));
-    b.append(list, h('div', { class: 'sec-h' }, 'Secondary skills', h('small', null, 'anyone can learn both')), sec, h('p', { class: 'ai-note' }, 'Tap ore and herbs in the world to gather; skin beasts as you loot. Craft in Hero → Professions. Pairs: Mining + Blacksmithing, Herbalism + Alchemy, Skinning + Leatherworking. Tailoring uses cloth from humanoids.'));
+    const state = (id) => { const p = profs[id], R = G.nextRank(id), full = !p && !D.isSecondary(id) && n >= D.PROF_MAX; return { p, R, full, can: !!R && R.ok && !full }; };
+    // a card first: what it is, where you stand, what the training costs
+    const card = (id) => { const Pd = D.PROFESSIONS[id], { p, R, full, can } = state(id), rank = p && (D.PROF_RANKS.find((r) => r.max === p.max) || {}).name;
+      showDialog([h('div', { class: 'ab-head' }, img(art('icon', Pd.icon)), h('div', null, h('h3', null, Pd.name), h('small', null, p ? `${rank || ''} · ${p.skill}/${p.max}` : 'Not learned'))), h('p', { style: { textAlign: 'left' } }, Pd.desc),
+        h('div', { class: 'ai-box' }, R ? aiFact('Training', R.name) : aiFact('Training', 'Highest rank'), R ? aiFact('Needs', `level ${R.lvl}${R.skill ? ` · skill ${R.skill}` : ''}`, P.level < R.lvl || (p && p.skill < (R.skill || 0))) : null, R ? moneyFact('Price', R.cost) : null, R ? moneyFact('You have', P.money) : null),
+        h('div', { class: 'btn-row' }, full ? h('button', { class: 'btn', onclick: () => { closeDialog(); openProfessions(); } }, 'Unlearn one first…') : R ? h('button', { class: 'btn' + (can ? '' : ' why'), disabled: !can, onclick: () => { closeDialog(); G.trainProf(id); ui.sheetFn(); } }, can ? 'Train' : P.level < R.lvl ? `Level ${R.lvl}` : `Skill ${R.skill}`) : null, h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true); };
+    const tile = (id) => { const Pd = D.PROFESSIONS[id], { p, R, full, can } = state(id);
+      return h('button', { class: 'ab-tile pf-tile' + (can ? ' loud' : '') + (!p && !can ? ' dim' : ''), onclick: () => card(id) }, img(art('icon', Pd.icon)), h('b', null, Pd.name), h('small', { class: 'tnum' }, p ? `${p.skill}/${p.max}${can ? ' · Train' : ''}` : full ? 'Two learned' : can ? h('span', { style: { color: 'inherit' }, html: moneyHtml(R.cost, true, true) }) : `Level ${R.lvl}`)); };
+    const ids = Object.keys(D.PROFESSIONS), tiles = (l) => h('div', { class: 'ab-tiles' }, ...l.map(tile));
+    b.append(h('div', { class: 'sec-h' }, h('span', null, 'Professions', h('button', { class: 'sec-i', 'aria-label': 'About professions', onclick: () => showDialog([h('h3', null, 'Professions'), h('p', null, 'Tap ore and herbs in the world to gather. Skin beasts as you loot. Craft in Hero → Professions.'), h('p', null, 'Pairs: Mining + Blacksmithing, Herbalism + Alchemy, Skinning + Leatherworking. Tailoring uses cloth from humanoids.'), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, 'ⓘ')), h('small', null, `${n}/${D.PROF_MAX} learned`)),
+      tiles(ids.filter((id) => !D.isSecondary(id))), h('div', { class: 'sec-h' }, 'Secondary skills', h('small', null, 'anyone can learn both')), tiles(ids.filter((id) => D.isSecondary(id))));
   }
   function stableBlock(b) {
     const P = G.S.player;
@@ -4951,60 +4961,39 @@
         return;
       }
       if (!ids.includes(ui.profTab)) ui.profTab = ids.find((k) => D.PROFESSIONS[k].kind === 'craft') || ids.find((k) => k === 'mining') || ids[0];
-      b.append(h('div', { class: 'chips' }, ...ids.map((k) => h('button', { class: 'chip' + (k === ui.profTab ? ' gold' : ''), onclick: () => { ui.profTab = k; ui.sheetFn(); } }, img(art('icon', D.PROFESSIONS[k].icon)), ' ', D.PROFESSIONS[k].name, h('small', null, `${profs[k].skill}/${profs[k].max}`)))));
-      const k = ui.profTab, Pd = D.PROFESSIONS[k], p = profs[k];
-      const rank = (D.PROF_RANKS.find((r) => r.max === p.max) || {}).name || '';
-      b.append(h('div', { class: 'people' }, Pd.desc), profBar(p), h('div', { class: 'ai-note', style: { margin: '2px 0 0' } }, `${p.skill}/${p.max}${rank ? ' · ' + rank : ''}`), profCollections(k, p));
-      if (!D.isSecondary(k)) b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => unlearnDialog(k) }, 'Unlearn ' + Pd.name))); // #145
-      const recipes = G.recipesFor(k);
+      b.append(tabRow(ids.map((k) => [k, D.PROFESSIONS[k].name, `${profs[k].skill}/${profs[k].max}`]), ui.profTab, (k) => { ui.profTab = k; }));
+      const k = ui.profTab, Pd = D.PROFESSIONS[k], p = profs[k], rank = (D.PROF_RANKS.find((r) => r.max === p.max) || {}).name || '', coll = profCollections(k, p);
+      const back = () => h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back');
+      const NOTE = { mining: 'Ore veins show in the world: tap one to mine it. Copper in starting zones, tin from about level 10, silver is rare.', fishing: 'Fish anywhere with water. Auto lands common fish; big and rare fish need you on the reel.', herbalism: 'Herbs show in the world: tap one to pick it.', skinning: 'Skin beasts as you loot them.' };
+      put(b, h('div', { class: 'so-line' }, h('b', null, rank || Pd.name), h('button', { class: 'sec-i', 'aria-label': `About ${Pd.name}`, onclick: () => showDialog([h('h3', null, Pd.name), h('p', null, Pd.desc),
+        h('div', { class: 'ai-box' }, ...[['Orange', 'always raises your skill'], ['Yellow', 'often'], ['Green', 'rarely'], ['Grey', 'never']].map(([c, t], x) => h('div', { class: 'ai-row' }, h('span', { style: { color: SKILL_COL[x + 1] } }, c), h('b', null, t)))), h('p', null, NOTE[k] || 'Rare recipes drop from dungeon bosses and rares.'), back()], true) }, 'ⓘ'),
+        coll ? h('button', { class: 'chip so-end', onclick: () => showDialog([coll, back()], true) }, 'Rewards') : null,
+        D.isSecondary(k) ? null : h('button', { class: 'chip' + (coll ? '' : ' so-end'), onclick: () => unlearnDialog(k) }, 'Unlearn')), profBar(p)); // #145
+      // one thing you make, pick or catch: its icon, and its name in the skill colour
+      const cell = (it, col, name, onTap, n) => goodCell(it, { cls: 'pf-cell' + (col < 0 ? ' dim' : ''), n, label: name, under: h('span', { class: 'pf-n', style: { color: SKILL_COL[col + 1] } }, name), onTap });
+      const facts = (it, name, col, need, rows) => () => showDialog([h('h3', null, name), h('div', { class: 'ai-box' }, aiFact('Needs', `${Pd.name} ${need}`, col < 0), ...rows.map(([l, v]) => aiFact(l, v)), aiFact('Raises your skill', ['not yet', 'always', 'often', 'rarely', 'never'][col + 1])), back()], true);
+      const gather = (title, cells) => { const pg = pageOf('prof_' + k, cells, 20); put(b, h('div', { class: 'sec-h' }, title), h('div', { class: 'qm-grid pf-grid' }, ...pg.items), pg.bar); };
       if (k === 'fishing') { // what bites, by water: common fish by skill, then the big and rare ones that fight on the reel
-        const list = h('div', { class: 'list' });
-        for (const [tier, T] of Object.entries(D.FISH)) {
-          const lv = { 1: 'lakes and coasts to level 15', 2: 'waters of level 16–28', 3: 'waters of level 29–45', 4: 'waters of level 46–60' }[tier];
-          for (const [id, need, tag] of T.common.map((c) => [c[0], c[1], '']).concat([[T.big[0], T.big[1], 'big · on the reel'], [T.rare[0], T.rare[1], 'rare · on the reel']])) {
-            const col = G.skillColor(p.skill, [need, need + 25, need + 50, need + 100]);
-            list.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', id))), h('div', { class: 't' }, h('b', { style: { color: SKILL_COL[col + 1] } }, D.ITEMS[id].name), h('small', null, `Needs ${need} · ${lv}${tag ? ' · ' + tag : ''}`))));
-          }
-        }
-        b.append(h('div', { class: 'sec-h' }, 'What you can catch', h('small', null, 'orange always raises your skill, yellow often, green rarely, grey never')), list,
-          h('p', { class: 'ai-note' }, 'Fish anywhere with water. Auto lands common fish; big and rare fish need you on the reel.'));
-        return;
+        const lv = { 1: 'lakes and coasts to level 15', 2: 'level 16–28', 3: 'level 29–45', 4: 'level 46–60' };
+        return gather('What you can catch', Object.entries(D.FISH).flatMap(([tier, T]) => T.common.map((c) => [c[0], c[1], 'Common']).concat([[T.big[0], T.big[1], 'Big · on the reel'], [T.rare[0], T.rare[1], 'Rare · on the reel']]).map(([id, need, tag]) => {
+          const it = D.ITEMS[id], col = G.skillColor(p.skill, [need, need + 25, need + 50, need + 100]); return cell(Object.assign({}, it, { icon: id }), col, it.name, facts(it, it.name, col, need, [['Waters', lv[tier]], ['Catch', tag]])); })));
       }
       if (k === 'herbalism' || k === 'skinning') {
-        const rows = k === 'herbalism' ? Object.entries(D.NODES).filter(([, N]) => N.prof === 'herbalism').map(([key, N]) => [N.name, N.skill, G.nodeSk(N), N.item]) : [[1, 10], [15, 50], [20, 100], [25, 125], [30, 150], [35, 175], [40, 200], [45, 225], [50, 250], [55, 275], [60, 300]].filter(([, sk]) => sk <= p.max + 25).map(([l, sk]) => [`Beasts level ${l}`, sk, [sk, sk + 25, sk + 50, sk + 100], D.skinLeather(l)]);
-        const list = h('div', { class: 'list' });
-        for (const [name, need, sk, item] of rows) { const col = G.skillColor(p.skill, sk); list.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', D.ITEMS[item].icon))), h('div', { class: 't' }, h('b', { style: { color: SKILL_COL[col + 1] } }, name), h('small', null, `Needs ${need} · gives ${D.ITEMS[item].name}`)), h('div', { class: 'r' }, '')));
-        }
-        b.append(h('div', { class: 'sec-h' }, k === 'herbalism' ? 'What you can pick' : 'What you can skin', h('small', null, 'orange always raises your skill, yellow often, green rarely, grey never')), list);
-        return;
+        const rows = k === 'herbalism' ? Object.values(D.NODES).filter((N) => N.prof === 'herbalism').map((N) => [N.name, N.skill, G.nodeSk(N), N.item]) : [[1, 10], [15, 50], [20, 100], [25, 125], [30, 150], [35, 175], [40, 200], [45, 225], [50, 250], [55, 275], [60, 300]].filter(([, sk]) => sk <= p.max + 25).map(([l, sk]) => [`Beasts level ${l}`, sk, [sk, sk + 25, sk + 50, sk + 100], D.skinLeather(l)]);
+        return gather(k === 'herbalism' ? 'What you can pick' : 'What you can skin', rows.map(([name, need, sk, item]) => { const col = G.skillColor(p.skill, sk); return cell(D.ITEMS[item], col, name, facts(D.ITEMS[item], name, col, need, [['Gives', D.ITEMS[item].name]])); }));
       }
-      const list = h('div', { class: 'list' });
-      const recipeRow = (r) => {
-        const mk = D.ITEMS[r.makes], col = G.skillColor(p.skill, r.sk), can = G.craftable(r.id);
-        const mats = Object.entries(r.mats).map(([m, n]) => `${D.ITEMS[m].name} ${G.matCount(m)}/${n}`).join(' · ');
-        list.append(h('button', { class: 'row', onclick: () => { const fit = can > 0 && k !== 'cooking' ? G.craftFit(r.id) : can; /* #598: Create all counts bag space */ showDialog([itemTip(G.copyItem(r.makes)), h('p', { class: 'ai-note' }, `Needs: ${mats}`),
+      const recipes = G.recipesFor(k), colOf = (r) => G.skillColor(p.skill, r.sk), ready = (r) => colOf(r) >= 0 && G.craftable(r.id) > 0;
+      const recipeCard = (r) => {
+        const col = colOf(r), can = G.craftable(r.id), fit = can > 0 && k !== 'cooking' ? G.craftFit(r.id) : can; // #598: Create all counts bag space
+        showDialog([itemTip(G.copyItem(r.makes)), h('div', { class: 'ai-box' }, r.n > 1 ? aiFact('Makes', String(r.n)) : null, ...Object.entries(r.mats).map(([m, n]) => { const have = G.matCount(m); return aiFact(D.ITEMS[m].name, `${have}/${n}`, have < n); })),
           can > 0 && fit < can ? h('p', { class: 'red' }, fit ? `Bag room: ${fit}/${can}` : 'Bags are full.') : null,
-          col < 0 ? h('p', { class: 'red' }, `Requires ${Pd.name} ${r.sk[0]}.`) : k === 'cooking' ? h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: can < 1, onclick: () => { closeDialog(); openCookBar(r.id, 1); } }, 'Cook'), h('button', { class: 'btn alt', disabled: can < 2, onclick: () => { closeDialog(); openCookBar(r.id, can); } }, `Cook all (${can})`), h('button', { class: 'btn alt', onclick: closeDialog }, 'Close')) : h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: fit < 1, onclick: () => { if (G.craft(r.id, 1) === true) { closeDialog(); closeSheet(); } } }, 'Create'), h('button', { class: 'btn alt', disabled: fit < 2, onclick: () => { if (G.craft(r.id, fit) === true) { closeDialog(); closeSheet(); } } }, fit > 0 ? `Create all (${fit})` : 'Create all'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true); } },
-          h('div', { class: 'ic' }, itemIcon(mk)),
-          h('div', { class: 't' }, h('b', { style: { color: SKILL_COL[col + 1] } }, mk.name + (r.n > 1 ? ` ×${r.n}` : '')), h('small', { style: { whiteSpace: 'normal' } }, col < 0 ? `Requires skill ${r.sk[0]}` : mats)),
-          h('div', { class: 'r' }, can ? String(can) : '')));
+          col < 0 ? h('p', { class: 'red' }, `Requires ${Pd.name} ${r.sk[0]}.`) : k === 'cooking' ? h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: can < 1, onclick: () => { closeDialog(); openCookBar(r.id, 1); } }, 'Cook'), h('button', { class: 'btn alt', disabled: can < 2, onclick: () => { closeDialog(); openCookBar(r.id, can); } }, `Cook all (${can})`), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back')) : h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: fit < 1, onclick: () => { if (G.craft(r.id, 1) === true) { closeDialog(); closeSheet(); } } }, 'Create'), h('button', { class: 'btn alt', disabled: fit < 2, onclick: () => { if (G.craft(r.id, fit) === true) { closeDialog(); closeSheet(); } } }, fit > 0 ? `Create all (${fit})` : 'Create all'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true);
       };
-      // what still raises your skill first (the hardest you can make on top), then what needs more skill (the next one
-      // first); grey recipes fold away below with their count (v10.9: at 300 they were some 30 rows above the new ones)
-      const colOf = (r) => G.skillColor(p.skill, r.sk), grey = recipes.filter((r) => colOf(r) === 3);
-      ui.profGrey = ui.profGrey || {};
-      recipes.filter((r) => colOf(r) >= 0 && colOf(r) < 3).sort((a, c) => c.sk[0] - a.sk[0]).forEach(recipeRow);
-      recipes.filter((r) => colOf(r) < 0).forEach(recipeRow);
-      if (grey.length) {
-        list.append(h('button', { class: 'row', onclick: () => { ui.profGrey[k] = !ui.profGrey[k]; ui.sheetFn(); } },
-          h('div', { class: 'ic' }, img(art('icon', Pd.icon))),
-          h('div', { class: 't' }, h('b', { style: { color: SKILL_COL[4] } }, `${ui.profGrey[k] ? 'Hide' : 'Show'} ${grey.length} grey recipe${grey.length === 1 ? '' : 's'}`), h('small', { style: { whiteSpace: 'normal' } }, 'You can still make them; they no longer raise your skill.')),
-          h('div', { class: 'r' }, ui.profGrey[k] ? '▴' : '▾')));
-        if (ui.profGrey[k]) grey.forEach(recipeRow);
-      }
-      b.append(h('div', { class: 'sec-h' }, k === 'mining' ? 'Smelting' : 'Recipes', h('small', null, 'orange always raises your skill, yellow often, green rarely, grey never')), list);
-      if (k === 'mining') b.append(h('p', { class: 'ai-note' }, 'Ore veins show in the world: tap one to mine it. Copper in starting zones, tin from ~level 10, silver is rare.'));
-      else b.append(h('p', { class: 'ai-note' }, 'Rare recipes drop from dungeon bosses and rares. Sell materials on the auction house.'));
+      // four short lists (v10.21): what you can make now, what still raises your skill (hardest first), grey ones, and what needs more skill (the next one first)
+      const LISTS = [['now', 'Ready', recipes.filter(ready)], ['up', 'Skill up', recipes.filter((r) => colOf(r) >= 0 && colOf(r) < 3).sort((a, c) => c.sk[0] - a.sk[0])], ['grey', 'Grey', recipes.filter((r) => colOf(r) === 3)], ['later', 'Locked', recipes.filter((r) => colOf(r) < 0)]];
+      const cur = LISTS.find(([id]) => id === (ui.profList || {})[k]) || LISTS.find((l) => l[2].length) || LISTS[1], pg = pageOf(`prof_${k}_${cur[0]}`, cur[2], 20);
+      put(b, tabRow(LISTS.map(([id, l, rs]) => [id, l, rs.length]), cur[0], (id) => { ui.profList = Object.assign({}, ui.profList, { [k]: id }); }),
+        cur[2].length ? h('div', { class: 'qm-grid pf-grid' }, ...pg.items.map((r) => cell(D.ITEMS[r.makes], colOf(r), D.ITEMS[r.makes].name, () => recipeCard(r), G.craftable(r.id)))) : h('p', { class: 'so-note' }, { now: 'No materials for a recipe yet.', up: 'Nothing raises your skill now.', grey: 'No grey recipes.', later: 'No locked recipes.' }[cur[0]]), pg.bar);
     });
   }
   // ---------- talents: three trees, tap a talent to spend a point
@@ -5016,53 +5005,28 @@
       const P = G.S.player, trees = D.TALENTS[P.cls], tp = G.talentPoints(P);
       if (!ui.talentTree || !trees.some((t) => t.id === ui.talentTree)) ui.talentTree = (trees.slice().sort((x, y) => G.treeSpent(P, y.id) - G.treeSpent(P, x.id))[0] || trees[0]).id;
       title.querySelector('small').textContent = P.level < D.TALENT_START ? `Your first point comes at level ${D.TALENT_START}` : `${tp.free} to spend · ${tp.spent}/${tp.total} spent · 1 point per level`;
-      const tabs = h('div', { class: 'chips' });
-      for (const tree of trees) tabs.append(h('button', { class: 'chip' + (tree.id === ui.talentTree ? ' gold' : ''), onclick: () => { ui.talentTree = tree.id; ui.sheetFn(); } }, img(abIcon(tree.icon)), ' ', tree.name, h('small', null, String(G.treeSpent(P, tree.id)))));
-      b.append(tabs);
-      const tree = trees.find((t) => t.id === ui.talentTree), spent = G.treeSpent(P, tree.id);
-      if (tree.talents.some((t) => t.branch)) { talentBranches(b, P, tree, spent); return; }
-      for (const tier of [1, 2, 3]) {
-        const need = D.TALENT_TIER_POINTS[tier], open = spent >= need;
-        b.append(h('div', { class: 'sec-h' }, `Tier ${tier}`, h('small', null, open ? (tier > 1 ? 'open' : '') : `needs ${need} points in ${tree.name} (${spent}/${need})`)));
-        const list = h('div', { class: 'list talents' });
-        for (const t of tree.talents.filter((x) => x.tier === tier)) {
-          const r = (P.talents || {})[t.id] || 0, why = G.canLearnTalent(P, t.id);
-          list.append(h('button', { class: 'row talent' + (r ? ' has' : '') + (!open ? ' off' : '') + (r >= t.ranks ? ' max' : ''), onclick: () => { if (why) return toast(why); G.learnTalent(t.id); ui.sheetFn(); if (window.SND) window.SND.play('quest_accept', { vol: 0.5 }); } },
-            h('div', { class: 'ic' }, img(abIcon(t.icon))),
-            h('div', { class: 't' }, h('b', null, t.name),
-              h('small', { style: { whiteSpace: 'normal' } }, r ? talentText(t, r) : talentText(t, 1)),
-              r && r < t.ranks ? h('small', { class: 'next', style: { whiteSpace: 'normal' } }, 'Next rank: ' + talentText(t, r + 1)) : null, (() => { const n = G.talentAbilityNote(P, t); return n ? h('small', { class: 'lock', style: { whiteSpace: 'normal' } }, n) : null; })()),
-            h('div', { class: 'r tnum rank' }, `${r}/${t.ranks}`)));
-        }
-        b.append(list);
-      }
+      b.append(tabRow(trees.map((t) => [t.id, t.name, G.treeSpent(P, t.id)]), ui.talentTree, (id) => { ui.talentTree = id; }));
+      const tree = trees.find((t) => t.id === ui.talentTree), spent = G.treeSpent(P, tree.id), grid = (ts) => h('div', { class: 'ab-tiles' }, ...ts.map((t) => talentTile(P, tree, spent, t)));
+      if (tree.talents.some((t) => t.branch)) for (const br of ['songs', 'instrument']) b.append(h('div', { class: 'sec-h' }, BRANCH[br][0], h('small', null, BRANCH[br][1])), grid(tree.talents.filter((t) => t.branch === br).sort((x, y) => x.tier - y.tier)));
+      else for (const tier of [1, 2, 3]) { const need = D.TALENT_TIER_POINTS[tier]; b.append(h('div', { class: 'sec-h' }, `Tier ${tier}`, h('small', null, spent >= need ? (tier > 1 ? 'open' : '') : `needs ${need} points in ${tree.name} (${spent}/${need})`)), grid(tree.talents.filter((x) => x.tier === tier))); }
       talentReset(b, tp);
     });
   }
-  const learnRow = (t) => () => { const why = G.canLearnTalent(G.S.player, t.id); if (why) return toast(why); G.learnTalent(t.id); ui.sheetFn(); if (window.SND) window.SND.play('quest_accept', { vol: 0.5 }); };
-  // a tree in two branches (the Bard's, #253): Songs, then Instrument, each in tier order. A locked row says what opens it;
-  // a keystone names the one it is either/or with
+  // a tree in two branches (the Bard's, #253): Songs, then Instrument, each in tier order
   const BRANCH = { songs: ['Songs', 'what your songs do'], instrument: ['Instrument', 'what your beat does'] };
-  function talentBranches(b, P, tree, spent) {
-    for (const br of ['songs', 'instrument']) {
-      const ts = tree.talents.filter((t) => t.branch === br).sort((x, y) => x.tier - y.tier);
-      b.append(h('div', { class: 'sec-h' }, BRANCH[br][0], h('small', null, BRANCH[br][1])));
-      const list = h('div', { class: 'list talents' });
-      for (const t of ts) {
-        const r = (P.talents || {})[t.id] || 0, need = D.TALENT_TIER_POINTS[t.tier], open = spent >= need, rival = G.talentRival(P, t, tree);
-        const pair = tree.pickOne === t.tier ? tree.talents.find((x) => x !== t && x.tier === t.tier) : null;
-        const note = !open ? `Opens at ${need} points in ${tree.name} (${spent}/${need})` : rival ? `You chose ${rival.name}: one per tree` : pair && !r ? `Keystone: this or ${pair.name}, one per tree` : null;
-        list.append(h('button', { class: 'row talent' + (r ? ' has' : '') + (!open || rival ? ' off' : '') + (r >= t.ranks ? ' max' : ''), onclick: learnRow(t) },
-          h('div', { class: 'ic' }, img(abIcon(t.icon))),
-          h('div', { class: 't' }, h('b', null, t.name),
-            h('small', { style: { whiteSpace: 'normal' } }, r ? talentText(t, r) : talentText(t, 1)),
-            r && r < t.ranks ? h('small', { class: 'next', style: { whiteSpace: 'normal' } }, 'Next rank: ' + talentText(t, r + 1)) : null,
-            note ? h('small', { class: 'lock', style: { whiteSpace: 'normal' } }, note) : null, (() => { const n = G.talentAbilityNote(P, t); return n ? h('small', { class: 'lock', style: { whiteSpace: 'normal' } }, n) : null; })()),
-          h('div', { class: 'r tnum rank' }, `${r}/${t.ranks}`)));
-      }
-      b.append(list);
-    }
-    talentReset(b, G.talentPoints(P));
+  // a talent is a tile with its rank; its card says what it does now, what the next rank does, and what keeps it locked
+  function talentTile(P, tree, spent, t) {
+    const r = (P.talents || {})[t.id] || 0, off = spent < D.TALENT_TIER_POINTS[t.tier] || (tree.pickOne === t.tier && G.talentRival(P, t, tree));
+    return h('button', { class: 'ab-tile tl-tile' + (r ? ' has' : '') + (off ? ' dim' : '') + (r >= t.ranks ? ' max' : ''), 'aria-label': `${t.name}, rank ${r}/${t.ranks}`, onclick: () => talentCard(tree, t) }, img(abIcon(t.icon)), h('b', null, t.name), h('small', { class: 'tnum' }, `${r}/${t.ranks}`));
+  }
+  function talentCard(tree, t) {
+    const P = G.S.player, r = (P.talents || {})[t.id] || 0, need = D.TALENT_TIER_POINTS[t.tier], spent = G.treeSpent(P, tree.id), rival = tree.pickOne === t.tier ? G.talentRival(P, t, tree) : null, why = G.canLearnTalent(P, t.id);
+    const pair = tree.pickOne === t.tier ? tree.talents.find((x) => x !== t && x.tier === t.tier) : null, ab = G.talentAbilityNote(P, t);
+    const note = spent < need ? `Opens at ${need} points in ${tree.name} (${spent}/${need})` : rival ? `You chose ${rival.name}: one per tree` : pair && !r ? `Keystone: this or ${pair.name}, one per tree` : null;
+    const left = (text) => h('p', { style: { textAlign: 'left' } }, text);
+    showDialog([h('div', { class: 'ab-head' }, img(abIcon(t.icon)), h('div', null, h('h3', null, t.name), h('small', null, `Rank ${r}/${t.ranks}`))), left(talentText(t, r || 1)),
+      r && r < t.ranks ? h('p', { class: 'tl-next' }, 'Next rank: ' + talentText(t, r + 1)) : null, note ? h('p', { class: 'tl-lock' }, note) : null, ab ? h('p', { class: 'tl-lock' }, ab) : null,
+      h('div', { class: 'btn-row' }, r >= t.ranks ? null : h('button', { class: 'btn' + (why ? ' why' : ''), disabled: !!why, onclick: () => { G.learnTalent(t.id); ui.sheetFn(); if (window.SND) window.SND.play('quest_accept', { vol: 0.5 }); talentCard(tree, t); } }, why ? String(why).replace(/\.$/, '') : r ? 'Learn next rank' : 'Learn'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true);
   }
   function talentReset(b, tp) {
     const cost = G.respecCost();
@@ -5598,10 +5562,9 @@
         h('button', { class: 'btn alt', disabled: lvl >= max, onclick: () => { ui.trialLvl++; ui.sheetFn(); } }, '+')));
       { // the hero (v10.21): the last boss standing in its own room, so you see where you are going; and what it drops
         const pl = Dg ? Dg.pulls : A.pulls || [];
-        const hero = actHero(act, h('p', { class: 'brief-desc' }, A.desc || '')); if (hero) b.append(hero);
-        const drops = trial ? [] : [...new Set(pl.flatMap((p) => p.mobs.flatMap((m) => (D.MOBS[m].boss || m === A.boss) && D.MOBS[m].loot ? D.MOBS[m].loot : [])))].filter((id) => D.ITEMS[id] && G.canUseItem(D.ITEMS[id])), shown = drops.slice(0, 12);
-        if (drops.length) b.append(h('div', { class: 'sec-h' }, 'Drops for you', h('small', null, drops.length > shown.length ? `${shown.length} of ${drops.length}; the rest in Pulls` : 'tap one to see it')),
-          h('div', { class: 'brief-drops' }, ...shown.map((id) => { const it = G.copyItem(id); return itemCell(it, 1, { onTap: () => showItem(it), keep: true }); })));
+        const hero = actHero(act, h('p', { class: 'brief-desc' }, A.desc || '')); if (hero) { if (Dg && Dg.raid) hero.classList.add('low'); b.append(hero); }
+        const drops = trial ? [] : [...new Set(pl.flatMap((p) => p.mobs.flatMap((m) => (D.MOBS[m].boss || m === A.boss) && D.MOBS[m].loot ? D.MOBS[m].loot : [])))].filter((id) => D.ITEMS[id] && G.canUseItem(D.ITEMS[id])), shown = drops.slice(0, 6), cells = (ids) => h('div', { class: 'brief-drops' }, ...ids.map((id) => { const it = G.copyItem(id); return itemCell(it, 1, { onTap: () => showItem(it), keep: true }); }));
+        if (drops.length) b.append(h('div', { class: 'sec-h' }, 'Drops for you', drops.length > shown.length ? h('button', { class: 'chip', onclick: () => showDialog([h('h3', null, `Drops for you (${drops.length})`), cells(drops), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, `See all ${drops.length}`) : h('small', null, 'tap one to see it')), cells(shown));
       }
       const rows = [];
       const row = (a, v) => rows.push(h('div', { class: 'ai-row' }, h('span', null, a), h('b', null, v)));
@@ -5630,18 +5593,17 @@
               h('b', { class: 'tnum' }, `Recommended ${rn}${rh && rh !== rn ? ` · Hard ${rh}` : ''}`, mine != null ? h('span', { style: low ? { color: '#ff6a5a' } : null }, ` · You ${mine}`) : null))); } }
         if (A.bg) { const C = D.BG[A.bg], L = P.level;
           row('Teams', `${C.team} against ${C.team}, all at your level (${L})`); row('Banners', C.banners.map((x) => x[1]).join(', '));
-          row('How it works', `each round your group (you and two) and the pair (two more) each go to a banner: where both teams meet they fight, an empty banner is taken, and they take the banners they reach alone`);
-          row('Score', `every banner you hold scores each round; first to ${C.win}, or the most after ${C.rounds} rounds`);
+          rows.push(h('button', { class: 'ai-row', style: { width: '100%', textAlign: 'left' }, onclick: () => showDialog([h('h3', null, 'How it works'), h('p', { style: { textAlign: 'left' } }, `each round your group (you and two) and the pair (two more) each go to a banner: where both teams meet they fight, an empty banner is taken, and they take the banners they reach alone`), h('p', { style: { textAlign: 'left' } }, 'Score: ' + `every banner you hold scores each round; first to ${C.win}, or the most after ${C.rounds} rounds`), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, h('span', null, 'Score ⓘ'), h('b', null, `First to ${C.win}, or the most after ${C.rounds} rounds`)));
           row('Reward', `${Math.round((C.honor.base + C.honor.perLvl * L) * C.honor.win)} Honor for a win, ${Math.round(C.honor.base + C.honor.perLvl * L)} otherwise${L >= D.LEVEL_CAP ? `; ${C.marksAtCap.win} or ${C.marksAtCap.loss} Mentor Marks` : ''}`);
           const pv = G.pvpStats(); if (pv.bgPlayed) row('Your record', `${pv.bgWins || 0} wins in ${pv.bgPlayed}`); }
-        if (Dg && G.par(Dg)) row('Par time', `${clockText(G.par(Dg))} (beating it gives a speed chest)`);
-        if (Dg) row('Flawless', 'a clear without a wipe gives a bonus');
+        if (Dg && G.par(Dg)) row('Par time', `${clockText(G.par(Dg))} · beat it: speed chest`);
+        if (Dg && !Dg.raid) row('Flawless', 'bonus for no wipes');
         if (cx && cx.clears) row('Your record', `${cx.clears} clear${cx.clears > 1 ? 's' : ''}${cx.hard ? ` (${cx.hard} on Hard)` : ''}${cx.best ? ', best ' + clockText(cx.best) : ''}`);
         if (A.worldBoss) row('This week', G.worldBossLooted(act) ? `looted · a new world boss ${clockAt('week')}` : `its first kill drops its loot and ${G.WB_MARKS} Mentor Marks; after that, nothing · a new world boss ${clockAt('week')}`);
         if (G.isFeaturedDungeon(act)) row('Featured this week', `speed and no-wipe rewards ×${G.FD_MULT}; ${G.featuredDungeonClaimed() ? 'first-clear bonus taken' : `first clear: ${G.S.player.level >= D.LEVEL_CAP ? G.FD_MARKS + ' Mentor Marks' : 'gold and a green item'}`}`);
         if (Dg && Dg.raid && act === G.featuredRaid()) {
           const looks = G.raidLooksLeft(act).length;
-          row('Featured this week', G.featuredClaimed() ? `bonus taken · a new raid is featured ${clockAt('week')}` : `the first clear (Normal or Hard) gives +${G.FEATURED_MARKS} Mentor Marks${looks ? ' and a look from its set' : ''} · until ${untilAt('week')}`);
+          row('Featured this week', G.featuredClaimed() ? `bonus taken · a new raid is featured ${clockAt('week')}` : `first clear: +${G.FEATURED_MARKS} Mentor Marks${looks ? ' and a set look' : ''}`);
         }
         if (hard) {
           row('Hard', 'stronger enemies and one extra mechanic per boss');
@@ -5677,6 +5639,8 @@
           bkeys.length ? h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')) : null));
       }
       if (pulls.length) b.append(...foldSec('brief.pulls', 'Pulls', `${pulls.length} in order${om.includes('swarming') ? ' · each +1 enemy (Swarming)' : ''} · bosses ${pulls.filter((p) => p.mobs.some((m) => D.MOBS[m].boss || m === A.boss)).length}`, [list], false));
+      if (!trial && A.where && G.stormBlocks(A.where)) { const ch = G.stormChain(); // what lifts the storm (#288), one tap away
+        b.append(h('button', { class: 'row nav so-row', onclick: () => showDialog([...stormSteps(), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')], true) }, h('div', { class: 't' }, h('b', null, 'To lift the storm'), h('small', null, `Steps done: ${ch.filter((x) => x.state === 'done').length}/${ch.length}`)), h('span', { class: 'nav-arr' }, '›'))); }
       const why = trial ? G.trialBlock(act) : G.activityBlock(act), queued = G.S.queue && G.S.queue.act === act;
       b.append(h('div', { class: 'btn-row brief-cta' }, queued
         ? h('button', { class: 'btn alt', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave the queue')
@@ -5684,7 +5648,6 @@
           h('button', { class: 'btn alt', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave the queue')]
         : h('button', { class: 'btn' + (why ? ' why' : ''), disabled: !!why, onclick: () => { if (trial ? G.queueTrial(act, ui.trialLvl) : (G.queueFor(act, hard ? { hard: true } : undefined), !!G.S.queue)) closeSheet(); } }, why ? (why === 'hidden' ? 'Only for the other faction' : why) : trial ? `Queue for Trial ${lvl}` : hard ? 'Queue for Hard' : 'Queue')));
       { const c = G.gearCondition(); if (c.broken && !queued) b.append(h('small', { class: 'gear-note' }, `Broken gear: ${c.broken} (no stats). Repair at a vendor.`)); } // before you queue (#551)
-      if (!trial && A.where && G.stormBlocks(A.where)) b.append(...stormSteps()); // what lifts the storm (#288)
     });
   }
   // Veshmira's storm (#288): what lifts it, as facts: a Lair clear, or the quest chain step by step (giver, place, state),
@@ -5694,7 +5657,7 @@
     const P = G.S.player, ch = G.stormChain(), list = h('div', { class: 'list' });
     ch.forEach((s, i) => {
       const Q = D.QUESTS[s.q], N = D.NPCS[s.npc], pl = D.PLACES[s.place], here = P.place === s.place;
-      const go = s.state === 'next' || s.state === 'current' ? h('button', { class: 'chip gold', onclick: () => here ? openNpc(s.npc) : routeDialog(s.place) }, here ? 'Talk' : 'Show the way') : null;
+      const go = s.state === 'next' || s.state === 'current' ? h('button', { class: 'chip gold', onclick: () => { closeDialog(); if (here) openNpc(s.npc); else routeDialog(s.place); } }, here ? 'Talk' : 'Show the way') : null;
       list.append(h('div', { class: 'row' + (s.state === 'ahead' ? ' dim' : '') }, h('div', { class: 'ic step' }, String(i + 1)),
         h('div', { class: 't' }, h('b', { style: s.state === 'done' ? { color: 'var(--muted)' } : null }, Q.name), h('small', { style: { whiteSpace: 'normal' } }, `${N.name} · ${pl.name}, ${pl.zone}`)),
         h('div', { class: 'r' }, go || STORM_STATE[s.state])));
