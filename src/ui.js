@@ -359,8 +359,8 @@
     const rm = runMode();
     // the fight view (v10.21): in a fight the world takes the panel's space; runfight: in a dungeon or raid, where the
     // party boxes under the world name everyone; raidfight: too many fighters for a health bar each in the world too
-    const fv = !!(G.S && G.fight), rf = fv && !!G.S.run;
-    app.classList.toggle('runfight', rf); app.classList.toggle('raidfight', rf && G.fight.allies.length > 7);
+    const rn = !!(G.S && G.S.run), fv = !!(G.S && G.fight) || rn, rf = rn; /* a run keeps one layout, in a fight and between pulls */
+    app.classList.toggle('runfight', rf); app.classList.toggle('raidfight', rf && !!G.fight && G.fight.allies.length > 7);
     if (app.classList.contains('fightview') !== fv) { app.classList.toggle('fightview', fv); if (els.scene) els.scene._sz = null; sheetTop(); }
     // the exploring view: out of a fight and a run the world grows and the bar folds to its first row (a fight opens it)
     const ex = !!(G.S && !G.fight && !G.S.run && !G.S.bg && !G.S.brawl);
@@ -468,6 +468,13 @@
   const POS_RAID = [{ l: 30, b: 4, w: 18 }, { l: 17, b: 10, w: 17 }, { l: 2, b: 3, w: 16 }, { l: 0, b: 22, w: 15 }, { l: 13, b: 25, w: 14 }, { l: 26, b: 20, w: 14 }, { l: 37, b: 27, w: 12 }, { l: 4, b: 38, w: 12 }, { l: 16, b: 40, w: 11 }, { l: 27, b: 37, w: 11 }, { l: 37, b: 44, w: 10 }, { l: 8, b: 50, w: 10 }, { l: 20, b: 52, w: 9 }, { l: 31, b: 52, w: 9 }];
   const POS_NODE = [{ l: 31, b: 3, w: 11 }, { l: 49, b: 1, w: 10 }, { l: 40, b: 12, w: 9 }, { l: 58, b: 10, w: 9 }]; // gathering nodes: a place holds 2 ore and 2 herb (G.NODES_PER_KIND); a third had no spot and broke the scene
   const POS_EN = [{ r: 3, b: 4, w: 30 }, { r: 26, b: 15, w: 23 }, { r: 6, b: 28, w: 20 }, { r: 28, b: 34, w: 17 }, { r: 15, b: 44, w: 14 }];
+  // between pulls the group stands in the fight's formation: tank, melee, then casters and healers; a little further in
+  function runSpots() {
+    const P = G.S.player, back = (cls, role) => role === 'healer' || ['mage', 'warlock', 'priest', 'hunter'].includes(cls), rank = (cls, role) => role === 'tank' ? 0 : back(cls, role) ? 2 : 1;
+    const all = [[P, rank(P.cls, G.role())]].concat(G.S.group.members.filter((m) => !m.gone).map((m) => [m, rank(m.cls, m.role)]));
+    const slots = all.length > 7 ? POS_RAID : POS_ALLY;
+    return new Map(all.map((x, i) => [x, i]).sort((a, b) => a[0][1] - b[0][1] || a[1] - b[1]).map(([x], i) => { const s = slots[Math.min(i, slots.length - 1)]; return [x[0], Object.assign({}, s, { l: s.l + 14 })]; }));
+  }
   function sceneKey() {
     const S = G.S;
     if (S.run) return S.run.pulls[Math.min(S.run.idx, S.run.pulls.length - 1)].scene;
@@ -649,8 +656,8 @@
     // party stands, so they never sit on an enemy's or a boss's nameplate (enemies stand right)
     // the strip along the scene's top (#83, the game designer's call): the place name, "N online", the battle speed and the
     // run menu, in every state; no unit is drawn into it (spriteEl, fitBelowStrip)
-    const zoneEl = h('div', { class: 'zone', onclick: () => { if (zoneEl.scrollHeight > zoneEl.clientHeight + 1) toast(sub ? `${title} · ${sub}` : title); } }, title, C0 && S.run ? null : h('small', null, sub)); // a run's fight: the pull's name is behind the progress button
-    sc.append(h('div', { class: 'strip' }, zoneEl, C0 && S.run ? runProgBtn() : h('div', { class: 'online', id: 'online' }), h('div', { class: 'scene-ctl' }, travelBtn(), speedChip(), runMenuBtn())));
+    const zoneEl = h('div', { class: 'zone', onclick: () => { if (zoneEl.scrollHeight > zoneEl.clientHeight + 1) toast(sub ? `${title} · ${sub}` : title); } }, title, S.run ? null : h('small', null, sub)); // a run: the pull's name is in the panel and behind the progress button
+    sc.append(h('div', { class: 'strip' }, zoneEl, S.run && S.run.phase !== 'done' ? runProgBtn() : h('div', { class: 'online', id: 'online' }), h('div', { class: 'scene-ctl' }, travelBtn(), speedChip(), runMenuBtn())));
     // a name too long for one line wraps to two at a smaller size (#86); past two it ends in … and a tap shows it whole
     requestAnimationFrame(() => { if (zoneEl.isConnected && zoneEl.scrollWidth > zoneEl.clientWidth + 1) zoneEl.classList.add('wrap'); });
     const C = G.fight;
@@ -678,15 +685,14 @@
       });
       markTargets();
     } else if (!P.travel) {
-      const cos = G.costumeOf(P), me = spriteEl(cos ? mobArt(cos) : art('hero', looks(P)), { l: 4, b: 5, w: 26 }, 'idle' + (cos ? ' flip' : '')); // a Lanternwake costume shows a creature
+      const inRun = S.run && S.group, spot = inRun ? runSpots() : null;
+      if (inRun) S.group.members.forEach((m) => { const pos = spot.get(m); /* the whole group, standing as it fights (#574) */
+        if (pos) sc.append(spriteEl(m.legend && window.ART && ART.legend ? art('legend', m.legendArt || m.legend) : art('hero', looks(m)), pos, 'idle friend')); });
+      const cos = G.costumeOf(P), me = spriteEl(cos ? mobArt(cos) : art('hero', looks(P)), inRun ? spot.get(P) : { l: 4, b: 5, w: 26 }, 'idle' + (cos ? ' flip' : '')); // a Lanternwake costume shows a creature
       ui.spriteEls.me = me; sc.append(me);
       if (P.companion && D.COMPANIONS && D.COMPANIONS[P.companion]) sc.append(spriteEl(art('mob', P.companion), { l: 16, b: 34, w: 12 }, 'idle companion'));
       if (S.bg) { // the battleground: your team stands with you, nobody else from the place you queued in
         G.S.bg.team.forEach((m, i) => { const pos = [{ l: 20, b: 14, w: 21 }, { l: 33, b: 22, w: 18 }, { l: 44, b: 10, w: 20 }, { l: 55, b: 20, w: 17 }][i];
-          if (pos) sc.append(spriteEl(art('hero', looks(m)), pos, 'idle friend', h('div', { class: 'np' }, h('span', { class: 'cls-' + m.cls }, m.name.split('-')[0])))); });
-      }
-      if (S.run && S.group) { // a dungeon run: your group stands with you between pulls too (issue #14)
-        S.group.members.filter((m) => !m.gone).forEach((m, i) => { const pos = [{ l: 20, b: 14, w: 21 }, { l: 33, b: 22, w: 18 }, { l: 44, b: 10, w: 20 }, { l: 55, b: 20, w: 17 }][i];
           if (pos) sc.append(spriteEl(art('hero', looks(m)), pos, 'idle friend', h('div', { class: 'np' }, h('span', { class: 'cls-' + m.cls }, m.name.split('-')[0])))); });
       }
       if (P.pet && P.pet.hp !== 0 && !S.run && !S.bg) sc.append(spriteEl(petArt(P.pet), P.pet.type === 'imp' ? { l: 24, b: 8, w: 13 } : { l: 22, b: 10, w: 20 }, 'idle' + (P.pet.type === 'beast' ? ' flip' : ''), h('div', { class: 'np', style: { fontSize: '10px' } }, h('span', { style: { color: '#9fd6ff' } }, P.pet.name))));
@@ -745,7 +751,6 @@
     if (P.travel) sc.append(h('div', { class: 'castbar', id: 'travelbar', style: { bottom: G.mounted() ? '74%' : '40%' } }, h('i'), h('b', null, 'Traveling to ' + D.PLACES[P.travel.to].name)));
     if (P.ghostUntil) sc.append(h('div', { class: 'overlay-msg' }, h('div', null, h('h3', null, 'You are dead'), h('p', { id: 'ghost-t' }, 'Running back to your body...'))));
     if (S.run && S.run.phase === 'wipe') sc.append(h('div', { class: 'overlay-msg' }, h('div', null, h('h3', null, 'Party defeated'), h('p', null, 'Running back from the graveyard...'))));
-    if (S.run && S.run.phase === 'done') sc.append(h('div', { class: 'overlay-msg', style: { background: 'rgba(0,0,0,.25)' } }, h('div', null, h('h3', null, S.run.name + ' cleared'), h('p', null, 'Leave the group when you are ready.'), h('button', { class: 'btn alt', style: { marginTop: '10px', pointerEvents: 'auto' }, onclick: (e) => { e.stopPropagation(); confirmLeaveGroup(); } }, 'Leave group')))); // on the scene, where it can't sit under a tall party list and action bar (#274)
     els.cast = h('div', { class: 'castbar', hidden: true }, h('i'), h('b'));
     sc.append(els.cast);
     fitBelowStrip(sc);
@@ -1699,27 +1704,7 @@
     p.append(h('div', { class: 'fv-row' }, left, more ? h('button', { class: 'btn alt fv-add', 'aria-label': `Pull one more, ${more} left`, onclick: () => G.addPull() }, '+1', h('small', { class: 'tnum' }, `${more} left`)) : null, h('button', { class: 'btn alt', onclick: () => G.flee() }, C.kind === 'duel' || C.kind === 'brawl' ? 'Yield' : C.kind === 'rehearsal' ? 'Stop' : 'Run away')));
   }
   const MARK_SYM = { skull: '☠', cross: '✖' };
-  // the run's scoreboard: clock against par, Momentum, and whether it is still flawless
-  function runScore(p, R) {
-    const A = D.ACTIVITIES[R.act], Dg = A.dungeon && D.DUNGEONS[A.dungeon];
-    if (!Dg || !G.par(Dg)) return;
-    const cx = (G.S.player.codex || {})[R.act];
-    if (R.phase === 'done' && R.bonus) {
-      const b = R.bonus;
-      p.append(h('div', { class: 'score done' },
-        h('div', null, h('span', null, 'Cleared in '), h('b', { class: 'tnum' }, G.fmtClock(b.secs)), h('span', null, ` · par ${G.fmtClock(b.par)}`)),
-        h('div', null, h('span', { class: b.speed ? 'ok' : 'no' }, (b.speed ? '✓' : '✗') + ' Speed bonus'), h('span', { class: b.flawless ? 'ok' : 'no' }, b.flawless ? '✓ Flawless (no wipes)' : `✗ Flawless lost · ${R.wipes || 1} wipe${(R.wipes || 1) === 1 ? '' : 's'}`)), // one term, one rule, on every screen (issue #14); once lost, it says so (#396)
-        cx ? h('small', null, `Best ${G.fmtClock(cx.best)} · ${cx.clears} clears · ${cx.speed} speed · ${cx.flawless} flawless`) : null));
-      return;
-    }
-    p.append(h('div', { class: 'score' },
-      h('span', null, '⏱ ', h('b', { class: 'tnum', 'data-clock': '1' }, G.fmtClock(G.runClock())), ` / par ${G.fmtClock(R.trial ? window.TRIALS.par(Dg, R.omens) : G.par(Dg))}`),
-      R.momentum ? h('span', { class: 'mom' }, `Momentum ×${R.momentum}`) : G.fight ? null : h('span', { class: 'dim' }, 'Pull within 5s to build Momentum'),
-      h('span', { class: R.wipes ? 'no' : 'ok' }, R.wipes ? `✗ Flawless lost · ${R.wipes} wipe${R.wipes === 1 ? '' : 's'}` : '✓ Flawless (no wipes)')));
-    if ((R.omens || []).length) p.append(h('div', { class: 'chips', style: { margin: '4px 0' } }, h('small', { class: 'dim', style: { alignSelf: 'center' } }, 'Omens:'), ...R.omens.map((k) => omenChip(k)))); // tap one for its rule
-  }
-  // the run panel's tabs (#564): part 'plan' draws the pace and the boss plan, open (the Plan tab is where they live),
-  // part 'next' the next pull and its marks
+  // the boss plan and the pace, in the run progress window
   function tacticsBlock(p, R, part) {
     const pace = R.pace || 'normal';
     const chip = (label, on, fn, sub) => h('button', { class: 'chip' + (on ? ' gold' : ''), onclick: () => { fn(); renderPanel(); } }, label, sub ? h('small', null, sub) : null);
@@ -1731,8 +1716,7 @@
     const pull = R.pulls[R.idx];
     if (part === 'plan' && pull) {
       const bp = R.bossPlan;
-      if (!pull.boss && G.fight) { /* a fight without a boss: nothing to plan (#577) */ } else if (!pull.boss) p.append(h('div', { class: 'sec-h' }, 'Boss plan', h('small', null, 'for the next boss')), h('p', { class: 'ai-note', style: { margin: 0 } }, `Next: ${pull.label}. No boss.`));
-      else p.append(h('div', { class: 'sec-h' }, 'Boss plan', h('small', null, bp === 'boss' ? 'Burn the boss' : bp === 'adds' ? 'Adds first' : 'Not set: the group improvises')),
+      if (pull.boss) p.append(h('div', { class: 'sec-h' }, 'Boss plan', h('small', null, bp === 'boss' ? 'Burn the boss' : bp === 'adds' ? 'Adds first' : 'Not set: the group improvises')),
         h('div', { class: 'chips' }, chip('Burn the boss', bp === 'boss', () => G.setBossPlan('boss')), chip('Adds first', bp === 'adds', () => G.setBossPlan('adds'))));
     }
     if (part === 'plan') p.append(h('div', { class: 'sec-h' }, 'Pace', h('small', null, 'the group pulls when everyone has')),
@@ -1741,13 +1725,6 @@
     const ko = R.killOrder || 'focus';
     if (false) p.append(...foldSec('run.killorder', 'Kill order', // hidden (v10.4): in the sims it changed almost nothing, and a choice that does not matter is not a choice ko === 'spread' ? 'Spread · each on a different enemy, more area attacks' : 'One at a time · everyone on the marked target',
       [h('div', { class: 'chips' }, chip('One at a time', ko === 'focus', () => G.setKillOrder('focus')), chip('Spread', ko === 'spread', () => G.setKillOrder('spread')))]));
-    if (!pull || part === 'plan') return;
-    const marks = (R.marks && R.marks[R.idx]) || {};
-    const next = h('div', { class: 'chips' });
-    const fk = (R.omens || []).find((x) => x === 'warded' || x === 'vengeful' || x === 'sheltered'), fi = fk && pull.mobs.length >= 2 ? pull.mobs.length - 1 : -1; // Tier 3 Omen focus
-    pull.mobs.forEach((k, i) => next.append(h('button', { class: 'chip mark-' + (marks[i] || 'none'), onclick: () => { G.cycleMark(i); renderPanel(); } }, h('span', { class: 'mk' }, MARK_SYM[marks[i]] || '·'), D.MOBS[k].name, i === fi ? h('small', null, fk === 'warded' ? ' warden' : fk === 'sheltered' ? ' sheltered' : ' vengeance') : null)));
-    p.append(h('div', { class: 'sec-h' }, 'Next: ' + pull.label, h('small', null, 'tap to mark: ☠ first, ✖ second')), next);
-    if (pull.boss) p.append(h('button', { class: 'row nav', onclick: () => { ui.runTab = 'plan'; renderPanel(); } }, h('div', { class: 't' }, h('b', null, 'Boss plan'), h('small', null, R.bossPlan === 'boss' ? 'Burn the boss' : R.bossPlan === 'adds' ? 'Adds first' : 'Not set: the group improvises')), h('div', { class: 'r' }, '›')));
   }
   // Leaving before the last boss costs the group and gives Deserter, so ask first; once the run is done, just go.
   function confirmLeaveGroup(after) {
@@ -1757,12 +1734,6 @@
     const left = R.pulls.length - R.idx;
     showDialog([h('h3', null, `Leave ${R.name}?`), h('p', null, `${left} pull${left === 1 ? '' : 's'} left. ${G.deserterFor(R) ? `Leaving now gives Deserter: no groups for ${G.deserterFor(R) / 60000} min.` : 'No Deserter: the group has wiped.'}`),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: go }, 'Leave'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Stay'))], true);
-  }
-  // the run panel's tab (#591), between pulls only (a fight shows everything at once): a pick holds until the next fight;
-  // each rest, each run and each character opens on Next pull; a finished run on Party
-  function runTabNow(R) {
-    if (ui.runTabAt !== R) { ui.runTab = null; ui.runTabAt = R; }
-    return R.phase === 'done' ? 'party' : ui.runTab || 'next';
   }
   // a finished run says what it was (#597): a raid is not a dungeon
   function doneText(A) {
@@ -1789,7 +1760,7 @@
         bosses.length ? fact('Bosses killed', `${bosses.filter((k) => k < R.idx).length}/${bosses.length}`) : null,
         fact('Flawless', R.wipes ? `Lost, ${R.wipes} wipe${R.wipes === 1 ? '' : 's'}` : 'Yes, no wipes', R.wipes ? 'no' : 'ok'),
         R.momentum ? fact('Momentum', `×${R.momentum}`) : null));
-      if (nb != null) body.append(h('p', { class: 'ri-next' }, nb === R.idx ? 'Boss now: ' : 'Next boss: ', h('b', null, R.pulls[nb].label), nb === R.idx ? '' : ` · pull ${nb + 1}`));
+      if (nb != null) body.append(h('p', { class: 'ri-next' }, nb === R.idx && G.fight ? 'Boss now: ' : 'Next boss: ', h('b', null, R.pulls[nb].label), nb === R.idx && G.fight ? '' : ` · pull ${nb + 1}`));
       if ((R.omens || []).length) body.append(h('div', { class: 'chips' }, h('small', { class: 'dim', style: { alignSelf: 'center' } }, 'Omens:'), ...R.omens.map((k) => omenChip(k))));
       tacticsBlock(body, R, 'plan');
     };
@@ -1798,80 +1769,69 @@
   }
   // a fight in a dungeon or raid (v10.21): no tabs. The enemies' cards with Mark, then a box per member, always in view:
   // name, health, effects. A healer's tap picks who heals go to (green edge); for others it opens the player's card
+  // a box per member, the same in a fight (C) and between pulls, so nothing moves when a pull ends. Between pulls it has
+  // mana and a ✓ once they are ready to pull (#159, #577); after the run only the names, a tap away from their card
+  function runBoxes(C) {
+    const heals = G.healsAllies(), R = G.S.run, rest = !C && R.phase === 'rest', over = !C && !rest, box = h('div', { class: 'pgrid' + (over ? ' names' : '') });
+    runMembers().forEach((m, i) => {
+      if (R.phase === 'done' && (m.me || m.gone)) return;
+      const u = C && C.allies.find((x) => (m.me ? x.kind === 'player' : x.memberRef === m.char)), pick = heals && !over;
+      const b = h('button', { class: 'pbox role-' + m.role + (m.gone || (u && u.dead) ? ' dead' : '') + (pick && (m.me ? !G.healPick() : G.isHealPick(m.char)) ? ' sel' : ''), 'aria-label': `${m.name}, ${ROLE_NAME[m.role] || 'Damage'}`, 'data-rest': rest ? i : null,
+        onclick: () => { if (!pick) return m.me ? null : playerCard(m.char); G.pickHeal(m.me ? null : m.char); renderTarget(); markTargets(); renderPanel(); } },
+        h('span', { class: 'pb-n cls-' + m.cls }, rest ? h('i', { class: 'pb-ok', 'data-rest-mark': i }) : null, m.me ? 'You' : m.name.split('-')[0]),
+        over ? null : h('div', { class: 'bar hp', 'data-pf': u ? u.uid : '' }, h('i'), h('b', { class: 'tnum' })),
+        over ? null : C ? h('div', { class: 'buffs rowbuffs', 'data-au': u ? u.uid : '' }) : m.gone ? h('small', null, 'Left') : D.CLASSES[m.cls].resource === 'mana' ? h('div', { class: 'bar mana thin', 'data-rest-mana': i }, h('i')) : null);
+      if (!m.me) holdCard(b, m.char);
+      box.append(b);
+    });
+    return box;
+  }
   function runFightPanel(p) {
-    const C = G.fight, live = C.enemies.filter((u) => !u.dead), add = C.addAt && C.addAt.inst, dead = !!(G.pUnit && G.pUnit.dead), heals = G.healsAllies();
-    ui.runTabAt = null; // between pulls opens on Next pull again
+    const C = G.fight, live = C.enemies.filter((u) => !u.dead), add = C.addAt && C.addAt.inst, dead = !!(G.pUnit && G.pUnit.dead);
     if (dead) p.append(h('div', { class: 'fv-row' }, h('span', { class: 'fv-quest' }, 'You are dead. The group fights on.'), C.recap && C.recap.deaths.length ? h('button', { class: 'chip recap-chip', onclick: () => recapDialog({ deaths: C.recap.deaths }) }, `Deaths: ${C.recap.deaths.length}`) : null));
     else if (live.length > 1 || add) p.append(h('div', { class: 'fv-row' }, foeChips(C, live),
       h('button', { class: 'btn alt fv-add', 'aria-label': 'Mark your target: ☠ first, ✖ second', onclick: () => { if (G.pUnit) G.cycleUnitMark(G.pUnit.target); } }, h('span', { 'data-mkt': '1' }, '◎'), h('small', null, 'Mark'))));
-    const box = h('div', { class: 'pgrid' });
-    for (const m of runMembers()) {
-      const u = C.allies.find((x) => (m.me ? x.kind === 'player' : x.memberRef === m.char));
-      const b = h('button', { class: 'pbox role-' + m.role + (u && u.dead ? ' dead' : '') + (heals && (m.me ? !G.healPick() : G.isHealPick(m.char)) ? ' sel' : ''), 'aria-label': `${m.name}, ${ROLE_NAME[m.role] || 'Damage'}`,
-        onclick: () => { if (!heals) return m.me ? null : playerCard(m.char); G.pickHeal(m.me ? null : m.char); renderTarget(); markTargets(); renderPanel(); } },
-        h('span', { class: 'pb-n cls-' + m.cls }, m.me ? 'You' : m.name.split('-')[0]),
-        h('div', { class: 'bar hp', 'data-pf': u ? u.uid : '' }, h('i'), h('b', { class: 'tnum' })),
-        h('div', { class: 'buffs rowbuffs', 'data-au': u ? u.uid : '' }));
-      if (!m.me) holdCard(b, m.char);
-      box.append(b);
-    }
-    p.append(box);
+    p.append(runBoxes(C));
   }
   function runPanel(p) {
-    const S = G.S, R = S.run;
-    const dots = h('div', { class: 'progress-dots' });
-    R.pulls.forEach((pl, i) => dots.append(h('i', { class: (pl.boss ? 'boss ' : '') + (i < R.idx ? 'done' : i === R.idx ? 'now' : '') })));
-    const status = R.phase === 'rest' && S.group.members.some((m) => m.gone) ? 'Looking for replacements...' : R.phase === 'rest' ? (G.role() === 'tank' ? 'You are the tank. Pull when ready.' : 'Resting. The tank will pull soon.') : R.phase === 'wipe' ? 'Running back...' : doneText(D.ACTIVITIES[R.act]);
-    // the run's name, progress and status come after the party and the decisions (#65: decisions first)
-    const resting = R.phase === 'rest'; // between pulls the status line sits above Ready/Pull instead (#159)
-    const head = [h('div', { class: 'sec-h' }, R.name, h('small', null, `Pull: ${Math.min(R.idx + (R.phase === 'done' ? 0 : 1), R.pulls.length)}/${R.pulls.length}${R.wipes ? ' · Wipes: ' + R.wipes : ''}`)), dots, resting ? null : h('div', { style: { color: 'var(--muted)', fontSize: '13px' } }, status)].filter(Boolean);
-    // Pull / Ready / Leave sit right under the progress line and stay pinned there, so a 10-player raid's frames never push them off screen
-    const actions = h('div', { class: 'run-actions' });
-    // party frames
-    const pf = h('div', { class: 'pf' });
-    const members = runMembers();
-    members.forEach((m, i) => {
-      const row = h('button', { class: 'pfr' + (!m.me && G.isHealPick(m.char) ? ' sel' : ''), onclick: () => { if (!m.me && !G.healsAllies()) return playerCard(m.char); G.pickHeal(m.me ? null : m.char); renderTarget(); markTargets(); renderPanel(); } }, // no heals to aim: a tap opens their card (#367)
-        h('div', { class: 'portrait' }, h('div', { class: 'pclip' }, img(art('portrait', looks(m.me ? S.player : m.char.bot || m.char))))),
-        h('div', { class: 'uf-body' }, h('div', { class: 'uf-name cls-' + m.cls }, rankBadge(m.me ? S.player : m.char, m.me), m.gone ? m.name + ' (left)' : m.name, h('small', { class: 'rc' }, (m.me ? S.player.level : (m.char.level || '')) + ' ' + raceClass(m.me ? S.player : m.char) + ipTag(m.me ? S.player : m.char))), h('div', { class: 'bar hp', 'data-pf': '' }, h('i'), h('b', { class: 'tnum' })),
-          // between pulls: a thin mana bar for mana users, and ✓ once the member meets the pace's thresholds (#159)
-          resting && D.CLASSES[m.cls].resource === 'mana' ? h('div', { class: 'bar mana thin', 'data-rest-mana': i }, h('i')) : null),
-        h('div', { class: 'role' }, resting ? h('span', { class: 'ready-mark', 'data-rest-mark': i }) : null, m.role === 'tank' ? 'TANK' : m.role === 'healer' ? 'HEAL' : 'DPS'));
-      if (!m.me) holdCard(row, m.char);
-      pf.append(row);
-    });
-    pf.classList.add('compact');
-    // tabs (#564): the run's name, progress, the clock and Ready / Pull stay on top; Party, Next pull
-    // and Plan sit under them, so a raid's ten rows never push a decision out of sight
-    const done = R.phase === 'done', healer = G.healsAllies(), pull = R.pulls[R.idx];
-    const tab = runTabNow(R);
-    const party = [healer ? h('div', { class: 'sec-h' }, 'Party', h('small', { class: 'heal-to' }, ...healLine())) : null, pf].filter(Boolean); // where heals go (#156)
-    {
-      const row = h('div', { class: 'btn-row' });
-      if (R.phase === 'rest') {
-        // after a wipe, the recap takes the status line's place until the next pull (#192)
-        if (G.recap && !G.recap.self) actions.append(h('div', { class: 'rest-line' }, h('button', { class: 'chip recap-chip', onclick: () => recapDialog() }, `Deaths (${G.recap.deaths.length})`), h('small', null, ' tap for who died and why')));
-        else actions.append(fillRestLine(h('div', { class: 'rest-line', 'data-rest-line': '' }))); // what the pull waits for, right above the button (#159)
-        // Ready says it counted: a green "Ready ✓" at full brightness (#178), no longer a button that does anything;
-        // the tank's Pull stays a real action
-        const st = G.restState(), done = G.role() !== 'tank' && st && st.rested;
-        row.append(h('button', { class: 'btn' + (done ? ' done' : ''), 'data-ready': G.role() === 'tank' ? null : '', 'aria-disabled': done ? 'true' : null, onclick: (e) => { if (e.currentTarget.classList.contains('done')) return; G.runReady(); renderPanel(); } }, G.role() === 'tank' ? 'Pull' : done ? 'Ready ✓' : 'Ready'));
-      }
-      if (R.phase === 'done' && S.player.quests.defias_brotherhood === undefined && !S.player.done.defias_brotherhood && R.act === 'deadmines') row.append(h('div', { style: { fontSize: '13px', color: 'var(--muted)' } }, 'Tip: Marshal Brede in Brackenford has a quest for Blackwell.'));
-      if (R.phase === 'rest' && Object.values(S.player.equip || {}).some((it) => G.hasDur(it) && G.durOf(it) <= 20)) { const kc = G.repairAllCost(true); row.append(h('button', { class: 'btn alt', onclick: () => G.repairAll(true) }, h('span', { html: 'Repair kit · ' + moneyHtml(kc, false, true) }))); } // #502: damaged gear, mid-run
-      row.append(h('button', { class: 'btn alt', onclick: confirmLeaveGroup }, R.phase === 'done' ? 'Leave group' : 'Leave'));
-      actions.append(row);
-    }
-    p.append(...head); runScore(p, R);
-    if (actions.childNodes.length) p.append(actions);
-    if (done) return p.append(...party);
-    const tabDots = { plan: tab !== 'plan' && !!pull && !!pull.boss && !R.bossPlan }; // not while Plan is open (#577)
-    const tabs = h('div', { class: 'ptabs run-tabs' });
-    for (const [k, label] of [['party', 'Party'], ['next', 'Next pull'], ['plan', 'Plan']])
-      tabs.append(h('button', { class: (tab === k ? 'on' : '') + (tabDots[k] ? ' dot' : ''), onclick: () => { ui.runTab = k; renderPanel(); } }, label));
-    p.append(tabs);
-    if (tab === 'party') p.append(...party);
-    else tacticsBlock(p, R, tab);
+    const S = G.S, R = S.run, pull = R.pulls[R.idx];
+    if (R.phase === 'done') return runDone(p);
+    if (R.phase !== 'rest' || !pull) return p.append(runBoxes()); // the world says you are running back
+    // the next pull, where the enemy cards will be: tap one to mark it before the fight
+    const names = {}; pull.mobs.forEach((k) => { const n = D.MOBS[k].name; names[n] = (names[n] || 0) + 1; });
+    const list = Object.entries(names).filter(([n]) => n !== pull.label).map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(', ');
+    const deaths = G.recap && !G.recap.self ? h('button', { class: 'chip recap-chip', onclick: () => recapDialog() }, `Deaths: ${G.recap.deaths.length}`) : null; // after a wipe (#192)
+    p.append(h('div', { class: 'rr-next' }, h('div', null, h('b', null, (pull.boss ? 'Next boss: ' : 'Next: ') + pull.label), list ? h('small', null, list) : null), deaths));
+    const marks = (R.marks && R.marks[R.idx]) || {}, fk = (R.omens || []).find((x) => x === 'warded' || x === 'vengeful' || x === 'sheltered'), fi = fk && pull.mobs.length >= 2 ? pull.mobs.length - 1 : -1; // Tier 3 Omen focus
+    const foes = h('div', { class: 'fv-foes' + (pull.mobs.length > 2 ? ' tight' : '') });
+    if (pull.mobs.length === 1) foes.append(h('div', { class: 'fv-foe' }, h('div', { class: 'ic mob' }, img(mobArt(pull.mobs[0]))), h('div', { class: 't' }, h('b', null, pull.boss ? 'Boss' : '1 enemy')))); // nothing to mark
+    else pull.mobs.forEach((k, i) => foes.append(h('button', { class: 'fv-foe mark-' + (marks[i] || 'none'), 'aria-label': `Mark ${D.MOBS[k].name}: ${marks[i] === 'skull' ? 'first' : marks[i] === 'cross' ? 'second' : 'none'}`, onclick: () => { G.cycleMark(i); renderPanel(); } },
+      h('div', { class: 'ic mob' }, img(mobArt(k))), h('div', { class: 't' }, h('b', null, marks[i] ? `${MARK_SYM[marks[i]]} ${marks[i] === 'skull' ? 'First' : 'Second'}` : 'Mark'), i === fi ? h('small', null, fk === 'warded' ? 'Warden' : fk === 'sheltered' ? 'Sheltered' : 'Vengeance') : null))));
+    const bp = R.bossPlan;
+    p.append(h('div', { class: 'fv-row' }, foes, h('button', { class: 'btn alt rr-plan' + (pull.boss && !bp ? ' dot' : ''), onclick: runInfo }, h('small', null, pull.boss ? 'Boss plan' : 'Pace'),
+      pull.boss ? (bp === 'boss' ? 'Burn' : bp === 'adds' ? 'Adds first' : 'Not set') : { careful: 'Careful', normal: 'Normal', fast: 'Fast' }[R.pace || 'normal'])), runBoxes());
+    p.append(fillRestLine(h('div', { class: 'rest-line', 'data-rest-line': '' }))); // what the pull waits for, right above the button (#159)
+    // Ready says it counted: a green "Ready ✓" (#178); the tank's Pull stays a real action
+    const st = G.restState(), tank = G.role() === 'tank', ready = !tank && st && st.rested, row = h('div', { class: 'btn-row' });
+    row.append(h('button', { class: 'btn' + (ready ? ' done' : ''), 'data-ready': tank ? null : '', 'aria-disabled': ready ? 'true' : null, onclick: (e) => { if (e.currentTarget.classList.contains('done')) return; G.runReady(); renderPanel(); } }, tank ? 'Pull' : ready ? 'Ready ✓' : 'Ready'));
+    if (Object.values(S.player.equip || {}).some((it) => G.hasDur(it) && G.durOf(it) <= 20)) { const kc = G.repairAllCost(true); row.append(h('button', { class: 'btn alt', onclick: () => G.repairAll(true) }, h('span', { html: 'Repair kit · ' + moneyHtml(kc, false, true) }))); } // #502: damaged gear, mid-run
+    p.append(row);
+  }
+  // a finished run: one card with how it went and what you got, and one way out
+  function runDone(p) {
+    const S = G.S, R = S.run, b = R.bonus, cx = (S.player.codex || {})[R.act], got = R.got || [], open = R.rolls.filter((r) => !r.done).length;
+    const fact = (l, v, cls) => h('div', null, h('small', null, l), h('b', { class: 'tnum ' + (cls || '') }, v));
+    p.append(h('h3', { class: 'rd-t' }, doneText(D.ACTIVITIES[R.act]).replace(/\.$/, '')));
+    if (b) p.append(h('div', { class: 'ri-facts three' }, fact(b.par ? 'Time / par' : 'Time', G.fmtClock(b.secs) + (b.par ? ` / ${G.fmtClock(b.par)}` : '')),
+      fact('Speed bonus', b.speed ? 'Earned' : 'Missed', b.speed ? 'ok' : 'no'), fact('Flawless', b.flawless ? 'Yes' : `${R.wipes || 1} wipe${(R.wipes || 1) === 1 ? '' : 's'}`, b.flawless ? 'ok' : 'no')));
+    if (b && cx && cx.best != null) p.append(h('p', { class: 'rd-best' }, `Best: ${G.fmtClock(cx.best)} · Clears: ${cx.clears}`));
+    const pay = [R.gotCoin ? h('span', { html: moneyHtml(R.gotCoin, false, true) }) : null, R.gotMarks ? h('span', null, `${R.gotMarks} Mentor Marks`) : null].filter(Boolean);
+    p.append(h('div', { class: 'sec-h' }, 'Your loot', open ? h('small', null, `Rolls open: ${open}`) : null));
+    if (got.length) p.append(h('div', { class: 'rd-loot' }, ...got.map((it) => itemCell(it, 1, { onTap: () => showItem(it) }))));
+    if (pay.length) p.append(h('div', { class: 'rd-pay' }, ...pay)); else if (!got.length) p.append(h('p', { class: 'rd-best' }, 'None this run'));
+    if (R.act === 'deadmines' && S.player.quests.defias_brotherhood === undefined && !S.player.done.defias_brotherhood) p.append(h('p', { class: 'rd-best' }, 'Tip: Marshal Brede in Brackenford has a quest for Blackwell.'));
+    if (S.group && S.group.members.some((m) => !m.gone)) p.append(h('div', { class: 'sec-h' }, 'Your group'), runBoxes());
+    p.append(h('button', { class: 'btn wide', onclick: confirmLeaveGroup }, 'Leave group'));
   }
 
   // ============================================================ action bar
@@ -2446,11 +2406,11 @@
     if (!C && S.run && S.group) {
       const st = G.restState();
       if (st) {
-        document.querySelectorAll('.pf.compact .pfr').forEach((row, i) => {
-          const r = st.rows[i]; if (!r) return;
+        document.querySelectorAll('.pbox[data-rest]').forEach((row) => {
+          const r = st.rows[+row.dataset.rest]; if (!r) return;
           setBar(row.querySelector('.bar.hp'), r.hp, r.maxHp, Math.round(r.hp));
           const mb = row.querySelector('[data-rest-mana]'); if (mb && r.maxMana) setBar(mb, r.mana, r.maxMana);
-          const mk = row.querySelector('[data-rest-mark]'); if (mk) setTxt(mk, r.ready ? '✓' : '');
+          const mk = row.querySelector('[data-rest-mark]'); if (mk) setTxt(mk, r.ready ? '✓ ' : '');
         });
         const line = document.querySelector('[data-rest-line]'); if (line) fillRestLine(line);
         const rb = document.querySelector('[data-ready]');
@@ -6215,7 +6175,7 @@
     mainstory: 'A ! or ? on a red crest is the main story: the quests that carry the tale of Caldreth from chapter to chapter. The others are side stories.',
     roll: 'Loot! Need if you will use it, Greed if you would sell it, Pass to leave it to others.',
     dungeon: 'Dungeons are open. Social → Groups: queue from the dungeon\'s zone and the finder fills your group.',
-    run: 'In a group the tank pulls. Tap Pull (or Ready) when you are set; the Plan tab sets the pace.',
+    run: 'In a group the tank pulls. Tap Pull (or Ready) when you are set; Pace sets how long the group rests.',
     talents: 'Talents are open: Hero → Abilities → Talents. You get a new point every level.',
     cap: 'Level 60! The This week button shows what is left today and this week, each with a Go.', // #182 (the button is a festival's lantern while one is on)
   };

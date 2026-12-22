@@ -1693,7 +1693,7 @@
   };
   // a reward is never lost: with full bags it goes to the bank, and chat says so (as an expired auction does)
   G.giveReward = function (it, label) {
-    const P = G.S.player;
+    const P = G.S.player, R = G.S.run; if (R) (R.got = R.got || []).push(it); // the run's end card lists it
     if (!G.slotsShort([[it, 1]]) && G.addItem(it, 1)) return 'bags'; // only when it fits, so no "full" toast before the bank (#443)
     P.bank = P.bank || []; if (G.stackable(it)) putStack(P.bank, it, 1); else P.bank.push({ item: it, n: 1 }); // onto a stack there (#476)
     G.finestGot(it); // a reward sent to the bank is found too (#593)
@@ -3045,7 +3045,7 @@
   };
   // cloud sync: the merged counters, written as they are (no earning or spending of this device's own)
   G.writeAccountMarks = (mk) => { const a = G.account(); a.mk = G.mkOf({ mk }); a.marks = G.mkBalance(a.mk); return ls.set(ACCOUNT_KEY, JSON.stringify(a)); };
-  G.addMarks = function (n, why) { const a = G.account(); a.marks += n; G.saveAccount(a); loot(`+${n} Mentor Marks${why ? ' (' + why + ')' : ''}. You have ${a.marks}.`); };
+  G.addMarks = function (n, why) { const a = G.account(); a.marks += n; G.saveAccount(a); if (G.S && G.S.run) G.S.run.gotMarks = (G.S.run.gotMarks || 0) + n; loot(`+${n} Mentor Marks${why ? ' (' + why + ')' : ''}. You have ${a.marks}.`); };
   // Heirlooms: stats follow the wearer's level, so an alt can wear the same piece from 1 to the cap.
   G.HEIR_SHARE = 0.9; // #194: an heirloom's power as a share of a fitted green at your level
   G.makeHeirloom = function (id, level) {
@@ -4981,7 +4981,7 @@
   function memberOf(u) { return u.memberRef; }
 
   function endRunFight(C) {
-    const S = G.S, R = S.run;
+    const S = G.S, R = S.run, coin0 = S.player.money;
     const pull = R.pulls[R.idx];
     recordFx(C, G.pUnit); E.writeBack(C, G.pUnit, now());
     petWriteBack(C);
@@ -5062,6 +5062,7 @@
       S.player.hp = null; S.player.res = null;
       for (const m of S.group.members) { m.hp = null; m.res = null; }
     }
+    R.gotCoin = (R.gotCoin || 0) + Math.max(0, S.player.money - coin0);
     emit('fightEnd', { result });
     emit('runUpdate');
     G.save();

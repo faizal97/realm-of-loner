@@ -136,41 +136,29 @@ test('a fight and its end keep every ability under the same key (Eat and Drink o
   assert.strictEqual(p[f.indexOf('s1')], 'eat');
 });
 
-// ---------- run panel tabs (#564, #591): between pulls only; a fight shows enemies and party at once (v10.21)
-function runTabs() {
-  const fn = cut('  function runTabNow(', '  const runMembers');
-  const ui = {}; return { ui, tab: new Function('ui', fn + '; return runTabNow;')(ui) };
-}
+// ---------- a run (v10.21): one layout in a fight and between pulls, no tabs, one Leave at the end
+const fnSrc = (name) => { const a = src.indexOf('  function ' + name + '('); assert.ok(a > 0, name); return src.slice(a, src.indexOf('\n  }\n', a)); };
 
-test('a run opens on Next pull, a finished run on Party; a pick holds until the next fight', () => {
-  const { tab, ui } = runTabs(), R = { phase: 'rest' };
-  assert.strictEqual(tab(R), 'next');
-  ui.runTab = 'plan'; assert.strictEqual(tab(R), 'plan');
-  assert.strictEqual(tab({ phase: 'done' }), 'party');
-  tab(R); ui.runTab = 'plan';
-  const fight = cut('  function runFightPanel(', '  function runPanel(');
-  assert.match(fight, /ui\.runTabAt = null/, 'a fight drops the pick');
-  ui.runTabAt = null; assert.strictEqual(tab(R), 'next', 'after the fight: Next pull again');
+test('a run draws every member in the same boxes, in a fight and between pulls, with no tabs', () => {
+  const fight = fnSrc('runFightPanel'), rest = fnSrc('runPanel'), boxes = fnSrc('runBoxes');
+  assert.match(fight, /foeChips\(C, live\)/); assert.match(fight, /runBoxes\(C\)/); assert.match(rest, /runBoxes\(\)/);
+  assert.match(boxes, /runMembers\(\)\.forEach/);
+  assert.match(boxes, /data-rest-mark/, 'a member who is ready to pull is marked (#577)');
+  assert.doesNotMatch(src, /runTab|run-tabs|progress-dots/);
 });
 
-test('a run fight draws every member and enemy at once, with no tabs', () => {
-  const fight = cut('  function runFightPanel(', '  function runPanel(');
-  assert.match(fight, /foeChips\(C, live\)/); assert.match(fight, /of runMembers\(\)/); assert.doesNotMatch(fight, /run-tabs|runTabNow/);
+test('between pulls Leave is not beside Pull; a finished run has one Leave group', () => {
+  assert.doesNotMatch(fnSrc('runPanel'), /confirmLeaveGroup/);
+  assert.strictEqual((fnSrc('runDone').match(/confirmLeaveGroup/g) || []).length, 1);
+  assert.doesNotMatch(fnSrc('renderScene'), /confirmLeaveGroup/);
+  assert.match(fnSrc('runInfo'), /confirmLeaveGroup/, 'Leave is in the run progress window');
 });
 
-test('a pick never carries to the next run or another character', () => {
-  const { tab, ui } = runTabs(), R1 = { phase: 'rest' }, R2 = { phase: 'rest' };
-  tab(R1); ui.runTab = 'party';
-  assert.strictEqual(tab(R1), 'party');
-  assert.strictEqual(tab(R2), 'next');
-});
-
-// the first group-run tip named "Tactics", gone since the run panel's tabs: the pace is on the Plan tab (#591)
-test('the group-run tip names the Plan tab where the pace is set', () => {
+test('the group-run tip names only what is on the screen', () => {
   const tip = src.match(/\n\s*run: '([^']*)'/);
   assert.ok(tip, 'the run tip');
-  assert.doesNotMatch(tip[1], /Tactics/);
-  assert.match(tip[1], /Plan tab/);
+  assert.doesNotMatch(tip[1], /Tactics|Plan tab/);
+  assert.match(tip[1], /Pace/);
 });
 
 // ---------- the HUD's zone line (#433, #591): a zone inside a bigger region says both, as the Map names the region.
