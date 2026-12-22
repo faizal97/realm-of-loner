@@ -5486,6 +5486,17 @@
         h('button', { class: 'btn alt', disabled: lvl <= 1, onclick: () => { ui.trialLvl--; ui.sheetFn(); } }, '−'),
         h('b', { class: 'tnum', style: { fontSize: '20px', minWidth: '110px', textAlign: 'center' } }, `Trial ${lvl}`),
         h('button', { class: 'btn alt', disabled: lvl >= max, onclick: () => { ui.trialLvl++; ui.sheetFn(); } }, '+')));
+      { // the hero (v10.21): the last boss standing in its own room, so you see where you are going; and what it drops
+        const pl = Dg ? Dg.pulls : A.pulls || [], last = [...pl].reverse().find((p) => p.mobs.some((m) => D.MOBS[m].boss || m === A.boss)) || pl[pl.length - 1];
+        const bossKey = last ? last.mobs.find((m) => D.MOBS[m].boss || m === A.boss) || last.mobs[0] : A.boss;
+        const scene = (last && last.scene) || (A.where && D.PLACES[A.where] && D.PLACES[A.where].scene) || (A.bg && D.BG[A.bg] && D.BG[A.bg].scene);
+        if (scene || bossKey) b.append(h('div', { class: 'brief-hero' }, scene ? img(art('scene', scene), 'stage-bg') : null, h('div', { class: 'stage-shade' }),
+          bossKey ? img(mobArt(bossKey), 'brief-boss') : null,
+          h('p', { class: 'brief-desc' }, A.desc || '')));
+        const drops = trial ? [] : [...new Set(pl.flatMap((p) => p.mobs.flatMap((m) => (D.MOBS[m].boss || m === A.boss) && D.MOBS[m].loot ? D.MOBS[m].loot : [])))].filter((id) => D.ITEMS[id] && G.canUseItem(D.ITEMS[id])), shown = drops.slice(0, 12);
+        if (drops.length) b.append(h('div', { class: 'sec-h' }, 'Drops for you', h('small', null, drops.length > shown.length ? `${shown.length} of ${drops.length}; the rest in Pulls` : 'tap one to see it')),
+          h('div', { class: 'brief-drops' }, ...shown.map((id) => { const it = G.copyItem(id); return itemCell(it, 1, { onTap: () => showItem(it), keep: true }); })));
+      }
       const rows = [];
       const row = (a, v) => rows.push(h('div', { class: 'ai-row' }, h('span', null, a), h('b', null, v)));
       if (trial) {
@@ -5541,12 +5552,11 @@
       // every pull, with the numbers you will meet (a Trial's at the level picked, Omens included)
       const Bs = Dg ? G.runBase(Dg, hard, trial) : {}, tm = Bs.trashMult || { hp: 1, dmg: 1 }, bmu = Bs.bossMult || { hp: 1, dmg: 1 };
       const trash = { hp: (tm.hp || 1) * f, dmg: (tm.dmg || 1) * f }, boss = { hp: (bmu.hp || 1) * f * (om.includes('hardened') ? T.OMENS.hardened.hp : 1), dmg: (bmu.dmg || 1) * f }; // (Guarded and Enraging change fights, not numbers)
-      b.append(h('div', { class: 'sec-h' }, 'Pulls', h('small', null, `${pulls.length} in order${om.includes('swarming') ? ' · each +1 enemy (Swarming)' : ''}`)));
-      const list = h('div', { class: 'list' });
+      const list = h('div', { class: 'list brief-pulls' });
       for (const p of pulls) {
         const counts = {}; for (const m of p.mobs) counts[m] = (counts[m] || 0) + 1;
         const fk3 = om.find((x) => x === 'warded' || x === 'vengeful' || x === 'sheltered'), fName = fk3 && p.mobs.length >= 2 ? D.MOBS[p.mobs[p.mobs.length - 1]].name : null;
-        const lines = Object.entries(counts).map(([m, n]) => { const M = D.MOBS[m], L = mobLvl || (M.lvl ? M.lvl[1] : A.maxLvl), u2 = E.mobUnit(m, L, M.boss ? boss : trash); return `${n > 1 ? n + '× ' : ''}${M.name} (${L}): ${k(u2.maxHp)} health, hits for ${k(u2.dmg[0])}–${k(u2.dmg[1])}${fName === M.name ? (fk3 === 'warded' ? ' · the warden' : fk3 === 'sheltered' ? ' · sheltered' : ' · vengeance') : ''}`; });
+        const lines = Object.entries(counts).map(([m, n]) => { const M = D.MOBS[m], L = mobLvl || (M.lvl ? M.lvl[1] : A.maxLvl), u2 = E.mobUnit(m, L, M.boss ? boss : trash); return `${n > 1 ? n + '× ' : ''}${M.name === p.label && n === 1 ? `Level ${L}` : `${M.name} (${L})`}: ${k(u2.maxHp)} health, hits for ${k(u2.dmg[0])}–${k(u2.dmg[1])}${fName === M.name ? (fk3 === 'warded' ? ' · the warden' : fk3 === 'sheltered' ? ' · sheltered' : ' · vengeance') : ''}`; });
         const bk = p.mobs.find((m) => D.MOBS[m].boss || m === A.boss), bm = bk ? D.MOBS[bk] : null; // a Wanted target is named on the activity
         const drops = bm && bm.loot && !trial ? bm.loot.filter((id) => D.ITEMS[id]) : [];
         // a boss row stays short: its numbers and one line of what the card holds; the card has the rest (v10.7)
@@ -5560,9 +5570,9 @@
             summary ? h('small', { style: { whiteSpace: 'normal', color: 'var(--gold)' } }, summary) : null),
           bkeys.length ? h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')) : null));
       }
-      b.append(list);
+      if (pulls.length) b.append(...foldSec('brief.pulls', 'Pulls', `${pulls.length} in order${om.includes('swarming') ? ' · each +1 enemy (Swarming)' : ''} · bosses ${pulls.filter((p) => p.mobs.some((m) => D.MOBS[m].boss || m === A.boss)).length}`, [list], false));
       const why = trial ? G.trialBlock(act) : G.activityBlock(act), queued = G.S.queue && G.S.queue.act === act;
-      b.append(h('div', { class: 'btn-row', style: { marginTop: '10px' } }, queued
+      b.append(h('div', { class: 'btn-row brief-cta' }, queued
         ? h('button', { class: 'btn alt', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave the queue')
         : G.S.queue && !why ? [h('button', { class: 'btn why', disabled: true }, `In queue for ${D.ACTIVITIES[G.S.queue.act].name}`), // queued for something else says so (#169)
           h('button', { class: 'btn alt', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave the queue')]
@@ -5672,23 +5682,23 @@
     const hw = (S.helpWanted || []).filter((r) => r.expires > Date.now());
     const kinds = ['dungeon', 'raid', 'wanted', 'pvp'];
     const tab = ui.gfTab || 'you';
-    const tabs = h('div', { class: 'tabs gf-tabs tabs-fit' });
+    const tabs = h('div', { class: 'tabbar gf-tabs', role: 'tablist', style: { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' } });
     for (const [k, label] of [['you', 'For You'], ['dungeon', 'Dungeons'], ['raid', 'Raids'], ['wanted', 'Wanted'], ['pvp', 'PvP'], ['trials', 'Trials']]) {
       const n = k === 'you' ? hw.length : 0;
-      tabs.append(h('button', { class: (tab === k ? 'on' : '') + (n ? ' dot' : ''), onclick: () => { ui.gfTab = k; ui.sheetFn(); } }, label));
+      tabs.append(h('button', { class: (tab === k ? 'on' : '') + (n ? ' dot' : ''), role: 'tab', 'aria-selected': String(tab === k), onclick: () => { ui.gfTab = k; ui.sheetFn(); } }, label));
     }
     b.append(tabs);
     const qa = G.questActs(); // the activities your quests need (#285), marked on their rows and listed in For You
     const row = (x, showKind) => {
       const A = x.A, queued = S.queue && S.queue.act === x.k, kind = actKind(A);
       const synced = !x.why && P.level > A.maxLvl ? `synced to level ${A.maxLvl}` : '';
-      const note = travel(x) ? `${A.desc.split('.')[0]}. ${x.why}.` : x.why || [A.desc, synced].filter(Boolean).join(' · ');
+      const note = travel(x) ? `${x.why}.` : x.why || synced; /* the description is in the briefing (v10.21) */
       const btn = queued ? h('button', { class: 'chip', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave')
         : G.bgBusy() && S.bg.act === x.k ? h('button', { class: 'chip', disabled: true }, 'In battleground') // the one you're in (#459)
         : S.queue && (travel(x) || !x.why) ? queuedChip()
         : travel(x) ? h('button', { class: 'chip', onclick: () => { closeSheet(); G.travelRoute(A.where); renderAll(); } }, 'Travel')
         : h('button', { class: 'chip gold', disabled: !!x.why, onclick: () => { G.queueFor(x.k); ui.sheetFn(); } }, 'Queue');
-      return h('div', { class: 'row gf-row tap' + (!doable(x) ? ' gf-locked' : '') + (queued ? ' gf-queued' : ''), onclick: (e) => { if (e.target.closest('button')) return; openBriefing(x.k, false); } }, // tap the row for its briefing (v10.4)
+      return h('div', { class: 'row gf-row gf-slim tap' + (!doable(x) ? ' gf-locked' : '') + (queued ? ' gf-queued' : ''), onclick: (e) => { if (e.target.closest('button')) return; openBriefing(x.k, false); } }, // tap the row for its briefing (v10.4)
         actPic(A),
         h('div', { class: 't' }, h('b', null, A.name, h('span', { class: 'gf-lvl tnum' }, A.minLvl === A.maxLvl ? String(A.minLvl) : `${A.minLvl}–${A.maxLvl}`)),
           h('small', null, showKind ? h('span', { class: 'gf-kind k-' + kind }, KIND_LABEL[kind]) : null, x.k === G.featuredRaid() ? h('span', { class: 'gf-kind k-featured' }, `Featured until ${untilAt('week')}`) : null, G.isFeaturedDungeon(x.k) ? h('span', { class: 'gf-kind k-featured' }, `Featured: ×${G.FD_MULT} rewards`) : null, qa[x.k] ? h('span', { class: 'gf-kind k-featured' }, 'Your quest') : null, A.worldBoss ? h('span', { class: 'gf-kind k-featured' }, G.worldBossLooted(x.k) ? `World boss · looted until ${untilAt('week')}` : `World boss until ${untilAt('week')}`) : null, A.event ? h('span', { class: 'gf-kind k-featured' }, `${D.EVENTS[A.event].name} · ${(A.event === 'longnight' ? G.lnLoot()[x.k === D.EVENTS.longnight.guest ? 'guest' : 'knocker'] : G.lwDaily().normal) ? 'daily loot ready' : 'loot taken'}`) : null, note)),
