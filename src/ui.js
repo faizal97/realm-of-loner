@@ -648,7 +648,7 @@
     // the strip along the scene's top (#83, the game designer's call): the place name, "N online", the battle speed and the
     // run menu, in every state; no unit is drawn into it (spriteEl, fitBelowStrip)
     const zoneEl = h('div', { class: 'zone', onclick: () => { if (zoneEl.scrollHeight > zoneEl.clientHeight + 1) toast(sub ? `${title} · ${sub}` : title); } }, title, h('small', null, sub));
-    sc.append(h('div', { class: 'strip' }, zoneEl, h('div', { class: 'online', id: 'online' }), h('div', { class: 'scene-ctl' }, speedChip(), runMenuBtn())));
+    sc.append(h('div', { class: 'strip' }, zoneEl, h('div', { class: 'online', id: 'online' }), h('div', { class: 'scene-ctl' }, travelBtn(), speedChip(), runMenuBtn())));
     // a name too long for one line wraps to two at a smaller size (#86); past two it ends in … and a tap shows it whole
     requestAnimationFrame(() => { if (zoneEl.isConnected && zoneEl.scrollWidth > zoneEl.clientWidth + 1) zoneEl.classList.add('wrap'); });
     const C = G.fight;
@@ -715,7 +715,7 @@
         }
         // gathering nodes you can see
         G.placeNodes(true).forEach((nd, i) => { // every node, known profession or not (#76): the world points at the skill
-          const el = spriteEl(art('node', nd.key), POS_NODE[i] || POS_NODE[POS_NODE.length - 1], 'node tappable', h('div', { class: 'np', style: { fontSize: '10px' } }, h('span', { style: { color: G.hasProf(nd.N.prof) ? '#ffd84a' : '#9d9d9d' } }, nd.N.name)));
+          const el = spriteEl(art('node', nd.key), POS_NODE[i] || POS_NODE[POS_NODE.length - 1], 'node tappable', h('div', { class: 'np', style: { fontSize: '10px' } }, h('span', { style: { color: G.hasProf(nd.N.prof) && G.profs()[nd.N.prof].skill >= nd.N.skill ? '#ffd84a' : '#9d9d9d' } }, nd.N.name)));
           el.addEventListener('click', () => G.gatherNode(nd.i));
           sc.append(el);
         });
@@ -1094,13 +1094,13 @@
     if (G.S.brawl) return; // the bracket panel takes over
     const mm = modeMark('brawl', 'The Bloodsand Brawl'); if (mm) p.append(mm);
     p.append(h('div', { class: 'sec-h' }, mm ? 'Next brawl' : 'The Bloodsand Brawl', h('small', null, w.open ? `open until ${brawlClock(w.closesAt)}` : `opens at ${brawlClock(w.opensAt)}`)));
+    p.append(h('button', { class: 'btn wide', disabled: !!why, onclick: () => { if (G.brawlJoin()) renderAll(); } }, why || 'Join the brawl'));
     const row = (k, v, html) => h('div', { class: 'ai-row' }, h('span', null, k), html ? h('b', { html: v }) : h('b', null, v));
     p.append(h('div', { class: 'ai-box' },
       row('Fighters', `${B.size} at your level · ${B.rounds} rounds, one on one`),
       ...[1, 2, 3].map((r) => row(`Win round ${r}`, payText(r), true)),
       row('Champion', G.brawlChestOpen() ? 'The Bloodsand chest: one of three blue items' : 'Chest taken today · open again tomorrow'),
       rec.fought ? row('Your record', `${rec.fought} brawl${rec.fought === 1 ? '' : 's'} · ${rec.champs || 0} won`) : null));
-    p.append(h('button', { class: 'btn wide', disabled: !!why, onclick: () => { if (G.brawlJoin()) renderAll(); } }, why || 'Join the brawl'));
     p.append(h('p', { class: 'ai-note' }, `Opens every ${B.every}h for ${B.openMin} min. Full health each round; losing costs nothing. No pets.`));
   }
   function brawlPanel(p) {
@@ -1172,16 +1172,18 @@
     }
     const place = D.PLACES[P.place];
     const mobs = G.placeMobs();
-    // party strip, then tabs; only one short list shows at a time
     taskCards(p);
     if (P.place === G.BRAWL.place) brawlCard(p);
     if (S.wparty) p.append(partyStrip());
-    // one list, no tabs (v10.21): what you can do here, in order: your quests, enemies or people first (people first in a
-    // town), gathering, then the roads. Nothing hides behind a tab, so nothing needs a dot to say it is there
+    // one list, no tabs (v10.21): what you can do here, in order: your quests, then enemies or people
+    // first (people first in a town)
     const body = h('div', { class: 'pbody here-list' });
     p.append(body);
     hereList(body, place, mobs);
+    fitPeople(p);
     p.scrollTop = scroll;
+    // the bar folding or a phone turning changes the room there is: fit again
+    if (!p._ro && window.ResizeObserver) { p._ro = new ResizeObserver(() => { if (p._fitH && Math.abs(p.clientHeight - p._fitH) > 2 && p.querySelector('.here-list')) renderPanel(); }); p._ro.observe(p); }
   }
   // a request you accepted stays in view: who, what, where, and a way to get there
   function taskCards(p) {
@@ -1208,33 +1210,92 @@
     const strip = h('div', { class: 'pstrip' }, h('span', { class: 'pstrip-l' }, 'Party'));
     for (const m of S.wparty.members) {
       const st = E.statsFor(m); const hp = m.hp == null ? st.maxHp : m.hp;
-      strip.append(holdCard(h('button', { class: 'pmini', onclick: () => { ui.tab = 'people'; renderPanel(); } },
+      strip.append(holdCard(h('button', { class: 'pmini', onclick: () => { const d = h('div'); partyBlock(d); showDialog([d], true); } },
         h('b', { class: 'cls-' + m.cls }, m.name.split('-')[0]), h('div', { class: 'bar thin' }, h('i', { style: { width: Math.max(0, hp / st.maxHp * 100) + '%', background: 'var(--hp)' } }))), m)); // held: their card (#310)
     }
     return strip;
   }
+  // only what you can act on here, so it fits the screen without scrolling: the roads are behind Travel on the world, the ore
+  // and herbs are in the world itself, and the rest of your quests are in the log
   function hereList(b, place, mobs) {
     const P = G.S.player;
-    tracker(b);
+    questStrip(b, mobs);
     const ready = G.myBounties().filter((x) => x.complete && x.hub === P.place);
     if (ready.length) b.append(h('div', { class: 'btn-row' }, ...ready.map((x) => h('button', { class: 'btn', onclick: () => { G.turnInBounty({ id: x.id }); renderPanel(); } }, `Hand in: ${D.MOBS[x.mob].name}`))));
     lwLightCard(b); // Lanternwake's Light the Way
     lnCard(b); // Longnight's daily, where you are
+    const foe = G.intruderHere(); // an enemy player: above everything else to fight, in a town too
+    if (foe) b.append(h('button', { class: 'erow foe', onclick: () => confirmAttack(foe) }, h('div', { class: 'erow-main' },
+      h('div', { class: 'ic mob' }, img(art('portrait', looks(foe)))),
+      h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(foe.level) } }, foe.level + ' '), foe.name), h('small', { style: { color: '#ff6a5a' } }, `Enemy ${D.CLASSES[foe.cls].name}`))),
+      h('span', { class: 'erow-act' }, 'Attack')));
     const people = () => peopleTab(b, place), fights = () => fightTab(b, place, mobs);
     // a request you accepted, here: the enemies come first even in a town
     const task = window.SOC && SOC.activeTasks().some((m) => m.act.place === P.place);
     if (place.safe && !task) { people(); fights(); } else { fights(); people(); }
-    questLeads(b);
-    roadsRow(b, place);
   }
-  // the roads out, the Waystone and the map: one row at the bottom of the list
-  function roadsRow(b, place) {
-    const tmp = h('div'); travelTab(tmp, place);
-    const roads = tmp.querySelector('.chips'); if (!roads) return;
-    roads.classList.add('roads');
-    roads.append(h('button', { class: 'chip', onclick: () => openMap() }, 'Map', h('small', null, 'All roads')));
-    b.append(h('div', { class: 'sec-h' }, 'Roads'), roads);
+  // the list never needs a scroll for its people: whoever doesn't fit goes behind "+N more" in the People heading. The
+  // townspeople go first, then the quest givers from the end, so a hand-in is the last thing to leave the screen
+  function fitPeople(p) {
+    p._fitH = p.clientHeight; if (!p._fitH) return;
+    const over = () => p.scrollHeight > p.clientHeight + 1, head = p.querySelector('.ppl-h'); if (!head || !over()) return;
+    const grids = [p.querySelector('.here-list > .pgrid'), p.querySelector('.here-list > .mgrid')].filter(Boolean), out = [];
+    for (const g of grids) { while (over() && g.lastElementChild) { const el = g.lastElementChild; el.remove(); out.unshift(el); if (!g.children.length) g.remove(); } }
+    if (!out.length) return;
+    head.insertBefore(h('button', { class: 'near more', onclick: () => {
+      const all = h('div', { class: 'pgrid two' }, ...out);
+      all.addEventListener('click', (e) => { if (e.target.closest('button')) closeDialog(); }, true); // before the tile opens its own screen
+      showDialog([h('h3', null, 'People'), all], true);
+    } }, `+${out.length} more ›`), head.children[0] || null);
   }
+  // your quests in two lines at most: the one that just moved, then ready to hand in, then what you can do here
+  function questStrip(b, mobs) {
+    const P = G.S.player, keys = new Set(mobs.map((m) => m.key)), L = [];
+    for (const qid of Object.keys(P.quests)) {
+      const Q = D.QUESTS[qid], fresh = !!(ui.flashQ && ui.flashQ.qid === qid && Date.now() - ui.flashQ.at < 2500);
+      if (G.questState(qid) === 'complete') { const at = npcPlace(Q.turnin); L.push({ fresh, done: true, rank: at === P.place ? 0 : 2, name: Q.name, val: at === P.place ? `See ${D.NPCS[Q.turnin].name}` : at ? `Return to ${D.PLACES[at].name}` : 'Complete' }); continue; }
+      const open = G.questProgress(qid).filter((x) => x.have < x.n); if (!open.length) continue;
+      const isHere = (x) => (x.o.type === 'kill' && keys.has(x.o.mob)) || (x.o.type === 'collect' && ([...keys].some((k) => (D.MOBS[k].qdrops || []).some((d) => d[0] === x.o.item)) || G.objHint(x.o) === 'Collect them here'));
+      const pr = open.find(isHere) || open[0];
+      L.push({ fresh, rank: open.some(isHere) ? 1 : 3, name: pr.label, val: `${pr.have}/${pr.n}` });
+    }
+    for (const x of G.myBounties()) if (!(x.complete && x.hub === P.place)) L.push({ rank: x.complete ? 2 : keys.has(x.mob) ? 1 : 3, done: x.complete, name: `Bounty: ${D.MOBS[x.mob].name}`, val: x.complete ? `Return to ${x.hubName}` : `${x.prog}/${x.n}` });
+    if (!L.length) { // no quests and nobody here to give one: one line that opens the log, which lists where they are
+      if (!Object.keys(P.quests).length && !D.PLACES[P.place].npcs.some((n) => npcOn(n) && G.npcMarker(n) === '!')) b.append(h('button', { class: 'qstrip', onclick: () => openQuests() }, h('div', { class: 'qs' }, h('span', null, 'No quests'), h('b', null, 'Find quests ›'))));
+      return;
+    }
+    L.sort((x, y) => (y.fresh - x.fresh || 0) || x.rank - y.rank);
+    b.append(h('button', { class: 'qstrip', 'aria-label': 'Open the Quest Log', onclick: () => openQuests() },
+      h('div', { class: 'qs-l' }, ...L.slice(0, 2).map((x) => h('div', { class: 'qs' + (x.done ? ' done' : '') + (x.fresh ? ' flash' : '') }, h('span', null, x.name), h('b', { class: 'tnum' }, x.val)))),
+      L.length > 2 ? h('small', { class: 'tnum' }, `+${L.length - 2}`) : null));
+  }
+  // what a road leads to for you: a quest to hand in, something your quests need, or new quests
+  function roadMark(to) {
+    const pl = D.PLACES[to], P = G.S.player, need = questMobKeys();
+    if (Object.keys(P.quests).some((q) => G.questState(q) === 'complete' && npcPlace(D.QUESTS[q].turnin) === to) || G.myBounties().some((x) => x.complete && x.hub === to)) return 'Hand in';
+    if ((pl.mobs || []).some((m) => need.has(m[0])) || (pl.gather && P.quests[pl.gather.quest] && G.questState(pl.gather.quest) !== 'complete')) return 'Your quest';
+    if (pl.npcs.some((n) => npcOn(n) && G.npcMarker(n) === '!')) return 'New quests';
+    return null;
+  }
+  // Travel, from the button on the world: the roads out, the Waystone and the map
+  function openTravel() {
+    const P = G.S.player, place = D.PLACES[P.place];
+    if (G.fight) return toast('Finish the fight first.');
+    if (P.travel) return toast('You are already on the road.');
+    const go = (fn) => () => { closeDialog(); fn(); };
+    const roads = Object.keys(place.links).map((to) => ({ to, foe: G.enemyTown(to), mark: roadMark(to), secs: G.travelSecs(P.place, to) })).sort((x, y) => x.foe - y.foe || !x.mark - !y.mark || x.secs - y.secs);
+    const grid = h('div', { class: 'tgrid' });
+    for (const { to, foe, mark, secs } of roads) {
+      const pl = D.PLACES[to], via = place.via && place.via[to];
+      grid.append(h('button', { class: 'troad' + (mark && !foe ? ' mark' : ''), disabled: foe, onclick: go(() => G.travelTo(to)) }, h('b', null, pl.name), h('span', { class: 'tnum' }, secs + 's'),
+        h('small', { class: foe ? 'bad' : '' }, foe ? 'Enemy town' : [mark, via || (pl.zone !== place.zone ? pl.zone : null)].filter(Boolean).join(' · ') || `Level ${pl.lvl[0]}–${pl.lvl[1]}`)));
+    }
+    const hs = (P.hearthAt || 0) - now(), home = P.place === P.bind; // a disabled button says why (#169)
+    showDialog([h('h3', null, 'Travel'), grid, h('div', { class: 'btn-row' },
+      h('button', { class: 'btn alt', disabled: hs > 0 || home, onclick: go(() => G.hearth()) }, 'Waystone', h('small', null, hs > 0 ? Math.ceil(hs / 60000) + 'm' : home ? "You're home" : D.PLACES[P.bind].name)),
+      h('button', { class: 'btn alt', onclick: go(() => openMap()) }, 'Map', h('small', null, 'Everywhere')))], true);
+  }
+  const travelBtn = () => { const S = G.S; return h('button', { class: 'travel-btn', hidden: !!(G.fight || S.run || S.bg || S.brawl || S.player.travel || S.player.ghostUntil), onclick: (e) => { e.stopPropagation(); openTravel(); } }, 'Travel'); };
   function fightTab(b, place, mobs) {
     const P = G.S.player, Cl = D.CLASSES[P.cls];
     // pets and demons, compact
@@ -1243,8 +1304,9 @@
       if (P.cls === 'hunter') {
         if (P.pet) row.append(h('button', { class: 'chip' + (P.pet.hp === 0 ? ' gold' : ''), onclick: () => { if (P.pet.hp === 0) G.summon('beast'); } }, h('span', { style: { color: '#9fd6ff' } }, P.pet.name), h('small', null, P.pet.hp === 0 ? 'Dead · tap to revive' : 'Pet')));
         const tames = P.level >= D.PETS.beast.lvl ? mobs.filter((x) => G.tamable(x)).slice(0, 3) : [];
-        for (const m of tames) row.append(h('button', { class: 'chip', onclick: () => G.tame(m.id) }, 'Tame ' + D.MOBS[m.key].name, h('small', null, String(m.level))));
-        if (tames.length && P.pet) row.append(h('div', { class: 'people' }, `Taming another replaces ${P.pet.name}.`)); // #38
+        // one button, so the pets never take a second row: which beast, in a dialog
+        if (tames.length) row.append(h('button', { class: 'chip', onclick: () => showDialog([h('h3', null, 'Tame a beast'), P.pet ? h('p', null, `Taming another replaces ${P.pet.name}.`) : null, // #38
+          h('div', { class: 'chips' }, ...tames.map((m) => h('button', { class: 'chip', onclick: () => { closeDialog(); G.tame(m.id); } }, D.MOBS[m.key].name, h('small', null, 'Level ' + m.level))))], true) }, 'Tame a beast', h('small', null, `${tames.length} here`)));
         if (P.level < D.PETS.beast.lvl && !P.pet) row.append(h('div', { class: 'people' }, 'At level 10 you can tame a beast.'));
       } else for (const type of Cl.pets) {
         const Pd = D.PETS[type]; const have = P.pet && P.pet.type === type && P.pet.hp !== 0; const can = G.canSummon(type);
@@ -1256,30 +1318,12 @@
       const W = G.S.world[P.place]; const n = W ? W.nodes.n : 4;
       b.append(h('button', { class: 'chip gold', 'data-collect': '', disabled: !n, onclick: () => G.gather() }, 'Collect ' + place.gather.label, h('small', null, n ? n + ' nearby' : 'More soon')));
     }
-    // gathering and fishing come after the fights (play-test at 375 px: two rows of chips pushed the fights below the fold)
-    const gatherRows = () => {
-      const nodes = G.placeNodes(true);
-      if (nodes.length) {
-        const row = h('div', { class: 'chips' });
-        for (const nd of nodes) { const p = G.profs()[nd.N.prof];
-          if (!p) { row.append(h('button', { class: 'chip', onclick: () => G.gatherNode(nd.i) }, img(art('icon', nd.N.item)), ' ', `${D.PROFESSIONS[nd.N.prof].verb} ${nd.N.name}`, h('small', { style: { color: 'var(--muted)' } }, `Needs ${D.PROFESSIONS[nd.N.prof].name}`))); continue; } // tap: why, and where to learn it (#76)
-          const col = G.skillColor(p.skill, G.nodeSk(nd.N));
-          row.append(h('button', { class: 'chip gold', disabled: col < 0, onclick: () => G.gatherNode(nd.i) }, img(art('icon', nd.N.item)), ' ', `${D.PROFESSIONS[nd.N.prof].verb} ${nd.N.name}`, h('small', { style: { color: SKILL_COL[col + 1] } }, col < 0 ? `needs ${nd.N.skill}` : `skill ${p.skill}`))); }
-        b.append(row);
-      }
-      fishChip(b);
-    };
-    if (!mobs.length) { gatherRows(); if (!place.safe) b.append(h('div', { class: 'people' }, 'Nothing to fight here right now.')); return; }
+    if (!mobs.length) { fishChip(b); if (!place.safe) b.append(h('div', { class: 'people' }, 'Nothing to fight here right now.')); return; }
     const needKeys = questMobKeys();
     // one row per kind of enemy, all the same width (v10.21): its levels, how many, what they are doing, Attack and Pull
     const kinds = new Map();
     for (const m of mobs.slice().sort((a, c) => rankMob(a) - rankMob(c))) { if (!kinds.has(m.key)) kinds.set(m.key, []); kinds.get(m.key).push(m); }
-    const list = h('div', { class: 'elist', id: 'mob-list' });
-    const foe = G.intruderHere();
-    if (foe) list.append(h('div', { class: 'erow foe' }, h('button', { class: 'erow-main', onclick: () => confirmAttack(foe) },
-      h('div', { class: 'ic mob' }, img(art('portrait', looks(foe)))),
-      h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(foe.level) } }, foe.level + ' '), foe.name), h('small', { style: { color: '#ff6a5a' } }, `Enemy ${D.CLASSES[foe.cls].name}`))),
-      h('button', { class: 'erow-act', onclick: () => confirmAttack(foe) }, 'Attack')));
+    const list = h('div', { class: 'elist' + (kinds.size > 2 ? ' two' : ''), id: 'mob-list' }); // three kinds or more: two equal columns, so six still fit
     for (const [key, ms] of [...kinds].slice(0, 8)) {
       const M = D.MOBS[key];
       const alive = ms.filter((m) => m.state === 'alive'), first = alive[0];
@@ -1298,25 +1342,17 @@
         h('button', { class: 'erow-main', 'data-mob': first ? first.id : ms[0].id, disabled: !first, onclick: () => first && G.engage(first.id) },
           h('div', { class: 'ic mob' }, img(mobArt(key))),
           h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(hi) } }, lvT + ' '), M.name, alive.length > 1 ? h('span', { class: 'cnt tnum' }, ' ×' + alive.length) : null),
-            h('small', { class: tapped && !alive.length ? 'cls-' + tapped.byCls : '' }, bits.join(' · ') || 'Tap to attack'))),
+            h('small', { class: tapped && !alive.length ? 'cls-' + tapped.byCls : '' }, bits.join(' · ') || (kinds.size > 2 ? '' : 'Tap to attack')))),
         pack ? h('button', { class: 'erow-act pack', 'data-pack': first.id, 'aria-label': `Pull the group: ${pack.length} ${M.name}`, onclick: () => G.engage(first.id, null, true) }, h('small', null, 'Pull'), h('b', { class: 'tnum' }, pack.length)) : null);
       list.append(row);
     }
     if (kinds.size > 8) list.append(h('div', { class: 'people' }, `${kinds.size - 8} more kinds of enemy further off.`));
-    b.append(h('div', { class: 'sec-h' }, 'Enemies', h('small', null, `${mobs.filter((m) => m.state === 'alive').length} here`)), list);
-    gatherRows();
-    // a rare hunt that isn't up here (#43): what it is and when it was last seen, never when it's next due
-    for (const r of (G.huntRares ? G.huntRares() : [])) if (r.place === G.S.player.place && !G.huntUp(r.key, Date.now())) {
-      const M = D.MOBS[r.key], ago = Date.now() - G.huntLastSeen(r.key, Date.now()), agoT = ago < 3600e3 ? `${Math.max(1, Math.round(ago / 60000))} min ago` : `${Math.round(ago / 3600e3)} h ago`;
-      b.append(h('button', { class: 'row', style: { marginTop: '6px', textAlign: 'left', width: '100%' }, onclick: () => huntCard(r) }, h('div', { class: 'ic mob' }, img(mobArt(r.key))),
-        h('div', { class: 't' }, h('b', null, `Rare hunt: ${M.name}`), h('small', null, `Not here now · last seen ${agoT} · ${huntNext(r.key)}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›'))));
-    }
+    b.append(list);
+    fishChip(b);
   }
   function peopleTab(b, place) {
     const S = G.S, P = S.player;
-    if (S.wparty) partyBlock(b);
-    const here = h('div', { class: 'mgrid' });
-    const head = h('div', { class: 'sec-h' }, 'People'); b.append(head); // dropped below when there is no one
+    const here = h('div', { class: 'mgrid' }), rest = h('div', { class: 'pgrid' }); // something for you: a card; everyone else: a small tile
     // v10.1.1: the hub's bounty board comes first, marked like a quest giver (! to take, ? to hand in)
     const boardHere = G.isHub(P.place) && G.bounties(P.place).length;
     if (boardHere) {
@@ -1332,22 +1368,18 @@
       if (!npcOn(npc)) continue; // a festival's keeper, outside it
       const N = D.NPCS[npc]; const mk = G.npcMarker(npc);
       const ready = mk === '?' ? G.npcQuests(npc).filter((q) => q.st === 'complete').length : 0;
+      if (!mk) { rest.append(h('button', { class: 'ptile', onclick: () => openNpc(npc) }, h('b', null, N.name), h('small', null, N.title))); continue; }
       here.append(h('button', { class: 'mcard' + (ready ? ' turnin' : ''), onclick: () => openNpc(npc) },
         h('div', { class: 'ic' }, mk ? qmark(MK_KIND[mk], null, G.npcMarkMain(npc)) : img(art('icon', N.legend ? 'legend_' + N.legend : npc === place.vendor || npc === place.gearVendor ? 'coin' : 'hearthstone'))),
         h('div', { class: 't' }, h('b', { style: { color: '#ffd100' } }, N.name), h('small', null, ready ? (ready === 1 ? 'Quest ready to hand in' : `${ready} quests ready to hand in`) : [N.title, mk === '!' ? offerLevels(npc) : null]))));
     }
-    if (here.children.length) b.append(here);
     const partyIds = new Set(((S.wparty && S.wparty.members) || []).map((m) => m.bot.id));
     const near = B.onlineIn(S, P.place, new Date()).filter((x) => !partyIds.has(x.id) && B.factionOf(x) === G.myFaction());
-    if (!here.children.length && !near.length && !G.intruderHere()) { head.remove(); return; }
-    // players nearby: one row (the least-used part of the list); the names open in a dialog
-    if (near.length) b.append(h('button', { class: 'row players-row', onclick: () => playersHere(near) },
-      h('div', { class: 'ic' }, img(art('icon', 'hearthstone'))),
-      h('div', { class: 't' }, h('b', null, 'Players here'), h('small', null, near.slice(0, 3).map((x) => x.name).join(', ') + (near.length > 3 ? ` and ${near.length - 3} more` : ''))),
-      h('div', { class: 'r tnum' }, String(near.length), h('span', { class: 'nav-arr' }, ' ›'))));
-    const foe = G.intruderHere();
-    if (foe) b.append(h('div', { class: 'sec-h foe-h' }, 'Enemy player', h('small', null, 'tap to attack')),
-      h('div', { class: 'chips' }, h('button', { class: 'chip foe', onclick: () => confirmAttack(foe) }, h('span', null, '⚔ ' + foe.name), h('small', null, `${foe.level} ${D.CLASSES[foe.cls].name}`))));
+    const any = here.children.length || rest.children.length;
+    if (!any && !near.length) return;
+    b.append(h('div', { class: 'sec-h ppl-h' }, 'People', near.length ? h('button', { class: 'near', onclick: () => playersHere(near) }, `${near.length} player${near.length > 1 ? 's' : ''} here ›`) : null));
+    if (here.children.length) b.append(here);
+    if (rest.children.length) b.append(rest);
   }
   // when a clock next changes, as a phrase (#183): 'at midnight', 'at 13:00', 'on Mon 9 Nov' (G.nextChange, G.whenText)
   const clockAt = (kind) => { const w = G.whenText(G.nextChange(kind)); return (w === 'midnight' || w.includes(':') ? 'at ' : 'on ') + w; };
@@ -1379,15 +1411,6 @@
     const chips = h('div', { class: 'chips' });
     for (const x of near.slice(0, 40)) chips.append(h('button', { class: 'chip', onclick: () => { closeDialog(); playerCard(x); } }, h('span', { class: 'cls-' + x.cls }, x.name), h('small', null, `${x.level} ${raceClass(x)}`)));
     showDialog([h('h3', null, 'Players here'), h('p', { class: 'dim' }, near.length > 40 ? `40/${near.length} · tap for their card` : `${near.length} · tap for their card`), chips, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Close')]);
-  }
-  function questsTab(b) {
-    const P = G.S.player;
-    if (!Object.keys(P.quests).length && !G.myBounties().length) b.append(h('div', { class: 'people' }, 'No quests yet. Look for a yellow ! in People.'));
-    else tracker(b, true);
-    const ready = G.myBounties().filter((x) => x.complete && x.hub === P.place);
-    if (ready.length) b.append(h('div', { class: 'btn-row' }, ...ready.map((x) => h('button', { class: 'btn', onclick: () => { G.turnInBounty({ id: x.id }); renderPanel(); } }, `Hand in: ${D.MOBS[x.mob].name}`))));
-    questLeads(b);
-    b.append(h('button', { class: 'btn alt wide', onclick: () => openQuests() }, 'Open quest log'));
   }
   // the level of the quests someone offers, each end in its difficulty colour: ' · Lv 5' or ' · Lv 4-8'
   function offerLevels(npc) {
@@ -1457,18 +1480,9 @@
     const chips = h('div', { class: 'chips' });
     for (const k of others.sort((x, y) => places[y] - places[x])) {
       const t = here.links && here.links[k];
-      chips.append(h('button', { class: 'chip gold', onclick: () => (t ? G.travelTo(k) : routeDialog(k)) }, D.PLACES[k].name, h('small', null, `${count(places[k])}${t ? ' · ' + t + 's' : ''}`)));
+      chips.append(h('button', { class: 'chip gold', onclick: () => { if (t) { closeSheet(); G.travelTo(k); } else routeDialog(k); } }, D.PLACES[k].name, h('small', null, `${count(places[k])}${t ? ' · ' + t + 's' : ''}`)));
     }
     b.append(h('div', { class: 'sec-h' }, places[P.place] ? 'More quests nearby' : 'Quests for your level', h('small', null, places[P.place] ? '' : 'none left here')), chips);
-  }
-  function travelTab(b, place) {
-    const P = G.S.player;
-    const roads = h('div', { class: 'chips' });
-    for (const to in place.links) { const foe = G.enemyTown(to); roads.append(h('button', { class: 'chip', disabled: foe, onclick: () => G.travelTo(to) }, D.PLACES[to].name, h('small', { style: foe ? { color: '#ff6a5a' } : null }, foe ? 'Enemy town' : (D.PLACES[to].zone !== place.zone ? D.PLACES[to].zone + ' · ' : '') + (place.via && place.via[to] ? place.via[to] + ' · ' : '') + G.travelSecs(P.place, to) + 's'))); }
-    const hs = (P.hearthAt || 0) - now();
-    const home = P.place === P.bind; // a disabled button says why (#169)
-    roads.append(h('button', { class: 'chip ' + (hs > 0 || home ? 'why' : 'gold'), onclick: () => G.hearth(), disabled: hs > 0 || home }, 'Waystone', h('small', null, hs > 0 ? Math.ceil(hs / 60000) + 'm' : home ? "You're home" : D.PLACES[P.bind].name)));
-    b.append(roads, h('button', { class: 'btn alt wide', onclick: () => openMap() }, 'Open map'));
   }
   const titlesForMe = () => G.titlesForMe(); // its own faction's (a faction's dungeon included), an event's while it runs or once earned
   function rankMob(m) {
@@ -1480,10 +1494,10 @@
   // finished quests first (the ones to hand in), the rest in the order you took them
   const readyFirst = (qs) => qs.filter((q) => G.questState(q) === 'complete').concat(qs.filter((q) => G.questState(q) !== 'complete'));
   const queuedShort = () => { const m = Math.floor((now() - G.S.queue.since) / 60000); return `Queued ${m >= 1 ? m + 'm' : '<1m'}`; };
-  // the tracker's "Collect them here": the Fight tab, scrolled to the Collect button (#173)
+  // the tracker's "Collect them here": the list, scrolled to the Collect button (#173)
   function goCollect() {
     if (G.fight) return toast('Finish the fight first.');
-    ui.tab = 'fight'; ui.tabAuto = G.S.player.place; renderPanel();
+    renderPanel();
     const b = document.querySelector('[data-collect]'); if (b) { b.scrollIntoView({ block: 'center' }); b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1200); }
   }
   function tracker(p, all) {
@@ -3010,7 +3024,8 @@
       const far = h('div', { class: 'chips' });
       for (const a in MAP) for (const c in D.PLACES[a].links) if (!MAP[c] && !G.enemyTown(a) && !G.enemyTown(c)) far.append(h('button', { class: 'chip gold', onclick: () => { if (cur === a) { G.travelTo(c); closeSheet(); } else toast(`Go to ${D.PLACES[a].name} first.`); } }, `${D.PLACES[a].name} → ${D.PLACES[c].name}`, h('small', null, `${D.PLACES[c].zone} · ` + ((D.PLACES[a].via || {})[c] || 'Road') + ' · ' + G.travelSecs(a, c) + 's')));
       b.append(m, h('div', { style: { color: 'var(--muted)', fontSize: '13px' } }, 'Gold: you are here · !: quest · ?: hand-in · Anvil: trainer'),
-        ...(huntUpAt.size ? [h('div', { style: { color: '#ff8a3a', fontSize: '13px', fontWeight: 700 } }, `◆ Rare hunt up now: ${[...huntUpAt].map(([pk, k]) => `${D.MOBS[k].name} at ${D.PLACES[pk].name}`).join(', ')}`)] : [])); // no line when none is up (#53: append(null) wrote "null")
+        ...(G.huntRares ? G.huntRares() : []).filter((r) => MAP[r.place]).map((r) => { const up = huntUpAt.get(r.place) === r.key; // a tap: its facts, and when it was last seen
+          return h('button', { class: 'map-hunt' + (up ? ' up' : ''), onclick: () => huntCard(r) }, `◆ ${D.MOBS[r.key].name}`, h('small', null, `${up ? 'Up now' : 'Not up'} · ${D.PLACES[r.place].name}`)); }));
       // roads out of this zone, under the map so they never push it down
       if (far.childNodes.length) b.append(h('div', { class: 'sec-h' }, 'Roads out of ' + mapName(region)), far);
     });
@@ -3187,6 +3202,7 @@
           h('div', { class: 't' }, h('b', null, `${x.weekly ? 'Weekly: ' : ''}${x.n} ${D.MOBS[x.mob].name}`), h('small', null, x.complete ? `Complete. Hand in at ${x.hubName}` : `${x.prog}/${x.n} · from ${x.hubName}`)),
           h('div', { class: 'r' }, x.complete ? h('span', { class: 'pill ready' }, 'Ready') : '›')));
       }
+      questLeads(b);
     });
   }
   function openNpc(npc) {
@@ -3774,7 +3790,7 @@
     return [
       factRow('Candles today', `${st.today}/${Ev.cap}`, st.today >= Ev.cap),
       factRow('Candles held', String(st.candles), false, 'Wake Candles vanish when Lanternwake ends.'),
-      factRow('Light the Way', st.lit.length >= Ev.light ? 'Done' : `${st.lit.length}/${Ev.light}`, st.lit.length >= Ev.light, `Light a lantern at ${Ev.light} places out in the world (Fight tab). ${Ev.earn.light} Wake Candles, once a day.`),
+      factRow('Light the Way', st.lit.length >= Ev.light ? 'Done' : `${st.lit.length}/${Ev.light}`, st.lit.length >= Ev.light, `Light a lantern at ${Ev.light} places out in the world. ${Ev.earn.light} Wake Candles, once a day.`),
       factRow('Daily loot', daily.normal ? 'Ready' : 'Taken', !daily.normal),
       factRow('Hard loot', !G.lwHardOpen() ? 'Locked' : daily.hard ? 'Ready' : 'Taken', G.lwHardOpen() && !daily.hard, !G.lwHardOpen() ? 'Clear The Snuffed Road once on Normal.' : null),
       factRow('Wickless Steed', a.steed ? 'Owned' : `${a.steedKills}/${Ev.steedAt}`, a.steed, a.steed ? null : `${Math.round(Ev.steedChance * 100)}% each daily kill. Kill ${Ev.steedAt} always drops it.`),
@@ -3831,7 +3847,7 @@
         ['today', 'Today', () => [live ? h('div', { class: 'ev-facts' }, ...facts.filter((x, i) => i !== 0 && i !== 2)) : null,
           h('div', { class: 'sec-h' }, 'Wake Candles', h('small', null, `max ${Ev.cap} a day`)), h('div', { class: 'ev-facts' },
             factRow('Kill', `${E1.kill} · elite ${E1.elite}`, false, 'Grey creatures (5+ levels below you) give none.'), factRow('Quest', String(E1.quest)), factRow('Dungeon boss', String(E1.boss)),
-            factRow('Light the Way', String(E1.light), false, `Light a lantern at ${Ev.light} places out in the world (Fight tab). Once a day.`),
+            factRow('Light the Way', String(E1.light), false, `Light a lantern at ${Ev.light} places out in the world. Once a day.`),
             factRow('Wickless Knight', String(E1.daily), false, 'Your first kill each day, on Normal and on Hard.')),
           live ? h('div', { class: 'ev-story' }, ...Ev.story.map((t) => h('p', null, t))) : null]],
         ['rewards', 'Rewards', () => { const a = G.lwRec(), season = String(new Date().getFullYear());
@@ -3859,7 +3875,7 @@
       b.append(list);
     });
   }
-  // Light the Way: the lantern to light, on the Fight tab of a place out in the world
+  // Light the Way: the lantern to light, in the list of a place out in the world
   function lwLightCard(b) {
     const P = G.S.player, can = G.lwCanLight(P.place), st = G.lw(); if (!can || can === 'done') return;
     const Ev = D.EVENTS.lanternwake;
@@ -3908,7 +3924,8 @@
     const btn = ui.evBtn; if (!btn) return;
     const p = lwPrefs(), r = app.getBoundingClientRect(), bar = els.bottom && els.bottom.getBoundingClientRect();
     const lo = 64, hi = Math.max(lo, (bar && bar.top > 0 ? bar.top - r.top : r.height * 0.7) - 64);
-    let y = p.y == null ? hi : Math.max(lo, Math.min(hi, p.y * r.height - 28)); // first place: just above the ability bar
+    const scR = app.classList.contains('explore') && els.scene && els.scene.getBoundingClientRect(); // exploring: in the sky of the world, never over the list you tap
+    let y = p.y == null ? (scR && scR.height ? scR.top - r.top + 38 : hi) : Math.max(lo, Math.min(hi, p.y * r.height - 28)); // first place: just above the ability bar
     // never over an open sheet's header (Back, Sort, ×; #287): above it if there's room, else just below it
     const sh = ui.sheetEl && ui.sheetEl.querySelector('.sheet-h'), hr = sh && sh.getBoundingClientRect();
     if (hr && hr.height) { const hT = hr.top - r.top, hB = hr.bottom - r.top; if (y < hB + 4 && y + 56 > hT - 4) y = hT - 60 >= lo ? hT - 60 : hB + 8; }
@@ -4075,15 +4092,15 @@
 
   // ============================================================ Longnight (v10.17): the winter festival
   // Hero → Journey → Events → Longnight: today's daily, the calendar (16 doors), the town hearth, the two runs. The
-  // floating button opens a tracker; the Hearthwarden cooks the stew and starts snowball rounds; the Fight tab offers
+  // floating button opens a tracker; the Hearthwarden cooks the stew and starts snowball rounds; the list under the world offers
   // the day's task where you are. Facts only, never advice (docs/design-mindset.md)
   const LNE = () => D.EVENTS.longnight;
   const lnDate = (i) => { const st = G.ln(), start = G.eventStart('longnight'); const d = new Date((start ? start.getTime() : (st ? st.first : Date.now())) + i * 86400000); return dayName(d); };
   // the day's daily: its name, how far, and the help behind the tap
   const LN_HOW = {
-    snow: (E0) => `Win ${E0.snow.wins} snowball rounds in a festival town (start one at the Hearthwarden or on the Fight tab). Duck what comes at you, throw while they pack, and watch for the Snowboulder's red bar.`,
-    knock: (E0) => `Answer the door at ${E0.knock} different places out in the world (Fight tab). Frost hounds and a frostling: interrupt the frostling's Hearthchill, or the home goes cold and you try again.`,
-    stew: (E0) => `Gather firewood at ${E0.stew.wood} places out in the world (Fight tab), cook it at a great hearth (the Hearthwarden), then give a bowl to ${E0.stew.bowls} people who ask in chat.`,
+    snow: (E0) => `Win ${E0.snow.wins} snowball rounds in a festival town (start one at the Hearthwarden or from the list there). Duck what comes at you, throw while they pack, and watch for the Snowboulder's red bar.`,
+    knock: (E0) => `Answer the door at ${E0.knock} different places out in the world. Frost hounds and a frostling: interrupt the frostling's Hearthchill, or the home goes cold and you try again.`,
+    stew: (E0) => `Gather firewood at ${E0.stew.wood} places out in the world, cook it at a great hearth (the Hearthwarden), then give a bowl to ${E0.stew.bowls} people who ask in chat.`,
   };
 
   // the calendar: 16 doors in date order; tap the glowing one to open it
@@ -4155,7 +4172,7 @@
   function lnBossRows(act, hard) { const A = D.ACTIVITIES[act], L = Math.max(A.minLvl, Math.min(G.S.player.level, A.maxLvl)); const u = E.mobUnit(A.boss, L, hard ? A.hard.bossMult : A.bossMult); u.hardX = (hard ? A.hardExtra : A.extra)[A.boss]; return E.specialRows(u); }
   // tonight's daily as a quest card: what, how far, what it gives, and the one button that takes you there
   function lnGo() {
-    const k = G.lnToday(), p = G.S.player.ln && G.S.player.ln.prog, keeper = LNE().keeper, toFight = () => { if (G.fight) return toast('Finish the fight first.'); closeSheet(); closeDialog(); ui.tab = 'fight'; ui.tabAuto = G.S.player.place; renderPanel(); };
+    const k = G.lnToday(), p = G.S.player.ln && G.S.player.ln.prog, keeper = LNE().keeper, toFight = () => { if (G.fight) return toast('Finish the fight first.'); closeSheet(); closeDialog(); renderPanel(); els.panel.scrollTop = 0; };
     if (k === 'snow') { closeDialog(); return G.lnTown(G.S.player.place) ? toFight() : goToNpc(keeper); }
     if (k === 'stew' && p && p.wood.length >= LNE().stew.wood) { closeDialog(); return p.cooked ? openSocial('chat') : goToNpc(keeper); }
     toFight();
@@ -4225,7 +4242,7 @@
     if (st.owed && st.owed.length) b.append(h('button', { class: 'btn alt wide', onclick: () => { G.lnClaimOwed(); again(); } }, `Take ${D.ITEMS[st.owed[0].item].name} x${st.owed[0].n}`));
     b.append(h('button', { class: 'btn alt wide', onclick: () => openLongnight() }, 'Event page'));
   }
-  // the day's task where you are (the Fight tab): answer the door, gather firewood, cook, start a round
+  // the day's task where you are (in the list): answer the door, gather firewood, cook, start a round
   function lnCard(b) {
     const P = G.S.player, st = G.ln(); if (!st || st.done) return;
     const E0 = LNE(), k = G.lnToday(), card = (title, line, sub, btn) => b.append(h('div', { class: 'task ev-task ln-task' }, h('div', { class: 'task-b' }, h('div', { class: 'ic' }, img(art('icon', 'event_longnight'))),
@@ -4854,7 +4871,7 @@
     // Cooking and Fishing (v10.9): on top of your two, for anyone
     const sec = h('div', { class: 'list' });
     for (const id in D.PROFESSIONS) if (D.isSecondary(id)) sec.append(rowFor(id, false));
-    b.append(list, h('div', { class: 'sec-h' }, 'Secondary skills', h('small', null, 'anyone can learn both')), sec, h('p', { class: 'ai-note' }, 'Gather in the Fight tab; skin beasts as you loot. Craft in Hero → Professions. Pairs: Mining + Blacksmithing, Herbalism + Alchemy, Skinning + Leatherworking. Tailoring uses cloth from humanoids.'));
+    b.append(list, h('div', { class: 'sec-h' }, 'Secondary skills', h('small', null, 'anyone can learn both')), sec, h('p', { class: 'ai-note' }, 'Tap ore and herbs in the world to gather; skin beasts as you loot. Craft in Hero → Professions. Pairs: Mining + Blacksmithing, Herbalism + Alchemy, Skinning + Leatherworking. Tailoring uses cloth from humanoids.'));
   }
   function stableBlock(b) {
     const P = G.S.player;
@@ -4932,7 +4949,7 @@
           }
         }
         b.append(h('div', { class: 'sec-h' }, 'What you can catch', h('small', null, 'orange always raises your skill, yellow often, green rarely, grey never')), list,
-          h('p', { class: 'ai-note' }, 'Fish anywhere with water (Fight tab). Auto lands common fish; big and rare fish need you on the reel.'));
+          h('p', { class: 'ai-note' }, 'Fish anywhere with water. Auto lands common fish; big and rare fish need you on the reel.'));
         return;
       }
       if (k === 'herbalism' || k === 'skinning') {
@@ -4968,7 +4985,7 @@
         if (ui.profGrey[k]) grey.forEach(recipeRow);
       }
       b.append(h('div', { class: 'sec-h' }, k === 'mining' ? 'Smelting' : 'Recipes', h('small', null, 'orange always raises your skill, yellow often, green rarely, grey never')), list);
-      if (k === 'mining') b.append(h('p', { class: 'ai-note' }, 'Ore veins show in the Fight tab. Copper in starting zones, tin from ~level 10, silver is rare.'));
+      if (k === 'mining') b.append(h('p', { class: 'ai-note' }, 'Ore veins show in the world: tap one to mine it. Copper in starting zones, tin from ~level 10, silver is rare.'));
       else b.append(h('p', { class: 'ai-note' }, 'Rare recipes drop from dungeon bosses and rares. Sell materials on the auction house.'));
     });
   }
@@ -6136,9 +6153,9 @@
   }
   // ---------- first-hour tips: one short card at the moment it helps, once per device, always skippable
   const TIPS = {
-    start: 'Welcome! Tap a creature in the Fight list to attack it. People with a yellow ! have quests for you.',
+    start: 'Welcome! Tap a creature in the list to attack it. People with a yellow ! have quests for you.',
     fight: 'Your abilities are on the bar at the bottom. Tap one to use it; press and hold to read what it does.',
-    quest: 'Quests go in your Quest Log. The creatures you need are marked with ◆ in the Fight list.',
+    quest: 'Quests go in your Quest Log. The creatures you need are marked with ◆ Quest in the list.',
     questReady: 'Quest complete! Go back to whoever gave it to you (they show a ?) to hand it in.',
     level: 'You levelled up. Your XP bar is under your health and mana: tap it to see how far you have to go.',
     request: 'Chat messages marked ▸ are requests from other players. Tap one to help, trade or join a group.',

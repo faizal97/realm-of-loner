@@ -1605,10 +1605,6 @@ span.wk-medal img { width: 100%; height: 100%; }
 
 /* ---------- the exploring view (v10.21): out of a fight and a run the world grows, the bar folds to one row */
 #app.explore .scene { height: clamp(160px, 33vh, 300px); --u: min(1cqh - .32px, .81cqw); }
-.tabbar.wtabs { position: sticky; top: -10px; z-index: 5; margin: 0; box-shadow: 0 6px 10px -6px #000; }
-.tabbar.wtabs button { position: relative; font-size: 14px; }
-.tabbar.wtabs button.dot::after { content: ''; position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #ffd100; box-shadow: 0 0 5px #ffd100; }
-.tabbar.wtabs button.on.dot::after { background: #1a1009; box-shadow: none; }
 #app.explore .tip-card { top: calc(var(--ptop, 76px) + 6px); } /* over the top of the panel, never over the world */
 
 /* ---------- one list under the world (v10.21): no tabs; enemies, one row per kind, all the same width */
@@ -1631,5 +1627,50 @@ span.wk-medal img { width: 100%; height: 100%; }
 .erow-act small { font: 600 11px/1 var(--body); color: var(--muted); }
 .erow-act b { font: 700 16px/1.1 var(--body); color: #e8c45a; }
 .erow-act:active, .erow-main:active { background: rgba(110,80,40,.5); }
-.chips.roads .chip small { white-space: nowrap; }
-.players-row { width: 100%; text-align: left; }
+
+/* ---------- the list fits the screen (v10.21): quest strip, small tiles for people, Travel on the world */
+button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
+.qstrip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 44px; padding: 4px 8px; text-align: left; border: 0; border-left: 2px solid var(--gold); background: rgba(60,45,25,.35); color: var(--text); }
+.qs-l { display: grid; gap: 2px; min-width: 0; }
+.qs { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font: 600 13px/1.25 var(--body); }
+.qs span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qs b { flex: none; color: var(--gold); }
+.qs.done, .qs.done b { color: #8bd98b; }
+.qs.flash { animation: qflash .8s ease-in-out 3; }
+.qstrip > small { color: var(--muted); font-size: 12px; }
+.ppl-h { align-items: center; min-height: 16px; }
+.ppl-h .near { min-height: 32px; margin: -8px 0; padding: 0 0 0 12px; border: 0; background: none; color: var(--muted); font: 600 12px var(--body); letter-spacing: 0; }
+.pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.ptile { min-width: 0; min-height: 44px; padding: 3px 6px; text-align: left; border: 1px solid #3b2d18; border-radius: 4px; background: rgba(40,30,17,.5); color: var(--text); }
+.ptile b, .ptile small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptile b { font: 700 12.5px/1.2 var(--body); color: #ffd100; }
+.ptile small { font-size: 11px; line-height: 1.2; color: var(--muted); }
+.ptile:active, .troad:active { background: rgba(110,80,40,.5); }
+.travel-btn { color: var(--gold); font: 700 13px var(--body); padding: 0 12px; }
+.travel-btn[hidden] { display: none !important; }
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.troad { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 6px; min-height: 48px; align-content: center; padding: 4px 8px; text-align: left; border: 1px solid #3b2d18; border-radius: 4px; background: rgba(40,30,17,.6); color: var(--text); }
+.troad b { font: 700 13px/1.2 var(--body); }
+.troad span { font-size: 12px; color: var(--muted); }
+.troad small { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); }
+.troad.mark { border-color: #9a7a24; }
+.troad.mark small { color: #e8c45a; }
+.troad:disabled { opacity: .55; }
+.troad small.bad { color: #ff6a5a; }
+.map-hunt { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 36px; padding: 2px 8px; border: 1px solid #3b2d18; border-radius: 4px; background: none; color: var(--muted); font: 700 13px var(--body); }
+.map-hunt.up { color: #ff8a3a; border-color: #ff8a3a; }
+.pgrid.two { grid-template-columns: 1fr 1fr; margin: 8px 0; }
+#app.explore .panel { padding: 8px 12px 10px; }
+#app.explore .here-list { gap: 6px; }
+.ppl-h .near.more { margin-left: auto; color: var(--gold); }
+.elist.two { grid-template-columns: 1fr 1fr; }
+.elist.two .erow-main { grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 2px 5px; min-height: 44px; }
+.elist.two .erow-main .ic { width: 26px; height: 26px; }
+.elist.two .erow-main .t b { font-size: 12.5px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.elist.two .erow-main .t small { font-size: 11px; }
+.elist.two .erow-act { min-width: 40px; }
+.here-list .ev-task { padding: 2px 8px; }
+.here-list .ev-task:has(> .chip) .t span, .here-list .ev-task:not(:has(> .chip)) .t small { display: none; } /* one line and its button */
+.dialog .tgrid + .btn-row .btn { padding: 4px 8px; line-height: 1.15; }
+.dialog .tgrid + .btn-row .btn small { display: block; font-size: 12px; font-weight: 600; }
+.erow-main .t small:empty { display: none; }

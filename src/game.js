@@ -3704,7 +3704,7 @@
     return Math.round((lo + (hi - lo) * v) * L * L);
   };
   G.pvpStats = () => Object.assign({ kills: 0, deaths: 0, escapes: 0, honor: 0 }, G.S.player.pvp || {});
-  // An enemy player first shows up nearby (in the scene and under People), like any other player.
+  // An enemy player first shows up nearby (in the scene and at the top of the list), like any other player.
   // Most of them attack after a while if you are still around; some are only passing through.
   // You can also attack them first, or walk away.
   function quietNow() {
