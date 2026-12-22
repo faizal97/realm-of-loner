@@ -1176,23 +1176,11 @@
     taskCards(p);
     if (P.place === G.BRAWL.place) brawlCard(p);
     if (S.wparty) p.append(partyStrip());
-    const TABS = [['fight', 'Fight'], ['people', 'People'], ['quests', 'Here'], ['travel', 'Travel']]; // 'Here': quests from the people here; the bottom tab 'Quests' is your log (#67)
-    if (!ui.tab || (ui.tab === 'fight' && !mobs.length && ui.tabAuto !== P.place)) { ui.tab = mobs.length ? 'fight' : 'people'; ui.tabAuto = P.place; }
-    // arriving where a request you accepted takes place: straight to the fight
-    if (ui.tabAuto !== P.place && mobs.length && window.SOC && SOC.activeTasks().some((m) => m.act.place === P.place)) { ui.tab = 'fight'; ui.tabAuto = P.place; }
-    const dots = {
-      people: place.npcs.some((n) => G.npcMarker(n) === '!' || G.npcMarker(n) === '?') || !!G.bountyMarker(P.place),
-      quests: Object.keys(P.quests).some((q) => G.questState(q) === 'complete') || G.myBounties().some((x) => x.complete),
-    };
-    const bar = h('div', { class: 'tabbar wtabs', role: 'tablist', style: { gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` } });
-    for (const [k, label] of TABS) bar.append(h('button', { class: (ui.tab === k ? 'on' : '') + (dots[k] ? ' dot' : ''), role: 'tab', 'aria-selected': ui.tab === k ? 'true' : 'false', onclick: () => { ui.tab = k; ui.tabAuto = P.place; renderPanel(); els.panel.scrollTop = 0; } }, label));
-    p.append(bar);
-    const body = h('div', { class: 'pbody' });
+    // one list, no tabs (v10.21): what you can do here, in order: your quests, enemies or people first (people first in a
+    // town), gathering, then the roads. Nothing hides behind a tab, so nothing needs a dot to say it is there
+    const body = h('div', { class: 'pbody here-list' });
     p.append(body);
-    if (ui.tab === 'fight') fightTab(body, place, mobs);
-    else if (ui.tab === 'people') peopleTab(body, place);
-    else if (ui.tab === 'quests') questsTab(body);
-    else travelTab(body, place);
+    hereList(body, place, mobs);
     p.scrollTop = scroll;
   }
   // a request you accepted stays in view: who, what, where, and a way to get there
@@ -1225,10 +1213,30 @@
     }
     return strip;
   }
-  function fightTab(b, place, mobs) {
-    const P = G.S.player, Cl = D.CLASSES[P.cls];
+  function hereList(b, place, mobs) {
+    const P = G.S.player;
+    tracker(b);
+    const ready = G.myBounties().filter((x) => x.complete && x.hub === P.place);
+    if (ready.length) b.append(h('div', { class: 'btn-row' }, ...ready.map((x) => h('button', { class: 'btn', onclick: () => { G.turnInBounty({ id: x.id }); renderPanel(); } }, `Hand in: ${D.MOBS[x.mob].name}`))));
     lwLightCard(b); // Lanternwake's Light the Way
     lnCard(b); // Longnight's daily, where you are
+    const people = () => peopleTab(b, place), fights = () => fightTab(b, place, mobs);
+    // a request you accepted, here: the enemies come first even in a town
+    const task = window.SOC && SOC.activeTasks().some((m) => m.act.place === P.place);
+    if (place.safe && !task) { people(); fights(); } else { fights(); people(); }
+    questLeads(b);
+    roadsRow(b, place);
+  }
+  // the roads out, the Waystone and the map: one row at the bottom of the list
+  function roadsRow(b, place) {
+    const tmp = h('div'); travelTab(tmp, place);
+    const roads = tmp.querySelector('.chips'); if (!roads) return;
+    roads.classList.add('roads');
+    roads.append(h('button', { class: 'chip', onclick: () => openMap() }, 'Map', h('small', null, 'All roads')));
+    b.append(h('div', { class: 'sec-h' }, 'Roads'), roads);
+  }
+  function fightTab(b, place, mobs) {
+    const P = G.S.player, Cl = D.CLASSES[P.cls];
     // pets and demons, compact
     if (P.cls === 'hunter' || Cl.pets) {
       const row = h('div', { class: 'chips' });
@@ -1261,27 +1269,41 @@
       }
       fishChip(b);
     };
-    if (!mobs.length) { gatherRows(); b.append(h('div', { class: 'people' }, place.safe ? 'No creatures in town. See People for quests and vendors.' : 'Nothing to fight here right now.')); return; }
+    if (!mobs.length) { gatherRows(); if (!place.safe) b.append(h('div', { class: 'people' }, 'Nothing to fight here right now.')); return; }
     const needKeys = questMobKeys();
-    const grid = h('div', { class: 'mgrid', id: 'mob-list' });
+    // one row per kind of enemy, all the same width (v10.21): its levels, how many, what they are doing, Attack and Pull
+    const kinds = new Map();
+    for (const m of mobs.slice().sort((a, c) => rankMob(a) - rankMob(c))) { if (!kinds.has(m.key)) kinds.set(m.key, []); kinds.get(m.key).push(m); }
+    const list = h('div', { class: 'elist', id: 'mob-list' });
     const foe = G.intruderHere();
-    if (foe) grid.append(h('button', { class: 'mcard foe-card', onclick: () => confirmAttack(foe) },
+    if (foe) list.append(h('div', { class: 'erow foe' }, h('button', { class: 'erow-main', onclick: () => confirmAttack(foe) },
       h('div', { class: 'ic mob' }, img(art('portrait', looks(foe)))),
-      h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(foe.level) } }, foe.level + ' '), foe.name), h('small', { style: { color: '#ff6a5a' } }, `Enemy ${D.CLASSES[foe.cls].name}`))));
-    const packShown = new Set(); // one pack button for each kind (#211), on its first card
-    for (const m of mobs.slice().sort((a, c) => rankMob(a) - rankMob(c)).slice(0, 12)) {
-      const M = D.MOBS[m.key];
-      const alive = m.state === 'alive';
-      const st = m.state === 'tapped' ? `Fighting ${m.by}` : m.state === 'dead' ? 'Respawning' : m.state === 'fight' ? 'In combat' : (M.elite ? 'Elite' : M.named ? 'Rare' : 'Attack');
-      const pack = alive && !packShown.has(m.key) ? G.packFor(m.id) : null;
-      const card = h('button', { class: 'mcard' + (alive ? '' : ' off') + (needKeys.has(m.key) ? ' quest-mob' : ''), 'data-mob': m.id, onclick: () => G.engage(m.id) },
-        h('div', { class: 'ic mob' }, img(mobArt(m.key))),
-        h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(m.level) } }, (M.elite ? m.level + '+' : m.level) + ' '), M.name), h('small', { class: m.state === 'tapped' ? 'cls-' + m.byCls : '' }, (needKeys.has(m.key) ? '◆ ' : '') + st)));
-      if (!pack) { grid.append(card); continue; }
-      packShown.add(m.key); // tapping the card pulls one; the pack is its own button, so it is never pulled by accident
-      grid.append(h('div', { class: 'mcard-pack' }, card, h('button', { class: 'pack-btn', 'data-pack': m.id, 'aria-label': `Pull the group: ${pack.length} ${M.name}`, onclick: () => G.engage(m.id, null, true) }, h('small', null, 'Pull'), h('b', { class: 'tnum' }, pack.length))));
+      h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(foe.level) } }, foe.level + ' '), foe.name), h('small', { style: { color: '#ff6a5a' } }, `Enemy ${D.CLASSES[foe.cls].name}`))),
+      h('button', { class: 'erow-act', onclick: () => confirmAttack(foe) }, 'Attack')));
+    for (const [key, ms] of [...kinds].slice(0, 8)) {
+      const M = D.MOBS[key];
+      const alive = ms.filter((m) => m.state === 'alive'), first = alive[0];
+      const lv = ms.map((m) => m.level), lo = Math.min(...lv), hi = Math.max(...lv);
+      const lvT = (lo === hi ? String(lo) : `${lo}–${hi}`) + (M.elite ? '+' : '');
+      const busy = ms.filter((m) => m.state === 'tapped' || m.state === 'fight').length, dead = ms.filter((m) => m.state === 'dead').length;
+      const tapped = ms.find((m) => m.state === 'tapped');
+      const bits = [];
+      if (needKeys.has(key)) bits.push('◆ Quest');
+      if (M.elite) bits.push('Elite'); else if (M.named) bits.push('Rare');
+      if (!alive.length) bits.push(busy ? (tapped ? `Fighting ${tapped.by}` : 'In combat') : 'Respawning'); /* how many are ready: the ×N on the name */
+      if (alive.length && busy) bits.push(`${busy} fighting`);
+      if (!alive.length && dead && busy) bits.push(`${dead} respawning`);
+      const pack = first ? G.packFor(first.id) : null;
+      const row = h('div', { class: 'erow' + (first ? '' : ' off') + (needKeys.has(key) ? ' quest-mob' : '') },
+        h('button', { class: 'erow-main', 'data-mob': first ? first.id : ms[0].id, disabled: !first, onclick: () => first && G.engage(first.id) },
+          h('div', { class: 'ic mob' }, img(mobArt(key))),
+          h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(hi) } }, lvT + ' '), M.name, alive.length > 1 ? h('span', { class: 'cnt tnum' }, ' ×' + alive.length) : null),
+            h('small', { class: tapped && !alive.length ? 'cls-' + tapped.byCls : '' }, bits.join(' · ') || 'Tap to attack'))),
+        pack ? h('button', { class: 'erow-act pack', 'data-pack': first.id, 'aria-label': `Pull the group: ${pack.length} ${M.name}`, onclick: () => G.engage(first.id, null, true) }, h('small', null, 'Pull'), h('b', { class: 'tnum' }, pack.length)) : null);
+      list.append(row);
     }
-    b.append(grid);
+    if (kinds.size > 8) list.append(h('div', { class: 'people' }, `${kinds.size - 8} more kinds of enemy further off.`));
+    b.append(h('div', { class: 'sec-h' }, 'Enemies', h('small', null, `${mobs.filter((m) => m.state === 'alive').length} here`)), list);
     gatherRows();
     // a rare hunt that isn't up here (#43): what it is and when it was last seen, never when it's next due
     for (const r of (G.huntRares ? G.huntRares() : [])) if (r.place === G.S.player.place && !G.huntUp(r.key, Date.now())) {
@@ -1294,6 +1316,7 @@
     const S = G.S, P = S.player;
     if (S.wparty) partyBlock(b);
     const here = h('div', { class: 'mgrid' });
+    const head = h('div', { class: 'sec-h' }, 'People'); b.append(head); // dropped below when there is no one
     // v10.1.1: the hub's bounty board comes first, marked like a quest giver (! to take, ? to hand in)
     const boardHere = G.isHub(P.place) && G.bounties(P.place).length;
     if (boardHere) {
@@ -1303,7 +1326,9 @@
         h('div', { class: 'ic' }, mk ? qmark(MK_KIND[mk]) : img(art('icon', 'claw'))),
         h('div', { class: 't' }, h('b', { style: { color: '#ffd100' } }, 'Bounty Board'), h('small', null, ready ? `${ready} ready to hand in` : open ? `${open} bount${open === 1 ? 'y' : 'ies'} to take` : 'all taken today'))));
     }
-    for (const npc of place.npcs) {
+    // someone with a ! or ? first: the people with something for you
+    const rankNpc = (n) => { const mk = G.npcMarker(n); return mk === '?' ? 0 : mk === '!' ? 1 : 2; };
+    for (const npc of place.npcs.slice().sort((x, y) => rankNpc(x) - rankNpc(y))) {
       if (!npcOn(npc)) continue; // a festival's keeper, outside it
       const N = D.NPCS[npc]; const mk = G.npcMarker(npc);
       const ready = mk === '?' ? G.npcQuests(npc).filter((q) => q.st === 'complete').length : 0;
@@ -1311,14 +1336,15 @@
         h('div', { class: 'ic' }, mk ? qmark(MK_KIND[mk], null, G.npcMarkMain(npc)) : img(art('icon', N.legend ? 'legend_' + N.legend : npc === place.vendor || npc === place.gearVendor ? 'coin' : 'hearthstone'))),
         h('div', { class: 't' }, h('b', { style: { color: '#ffd100' } }, N.name), h('small', null, ready ? (ready === 1 ? 'Quest ready to hand in' : `${ready} quests ready to hand in`) : [N.title, mk === '!' ? offerLevels(npc) : null]))));
     }
-    if (place.npcs.length || boardHere) b.append(here); else b.append(h('div', { class: 'people' }, 'No one to talk to here.'));
+    if (here.children.length) b.append(here);
     const partyIds = new Set(((S.wparty && S.wparty.members) || []).map((m) => m.bot.id));
     const near = B.onlineIn(S, P.place, new Date()).filter((x) => !partyIds.has(x.id) && B.factionOf(x) === G.myFaction());
-    if (near.length) {
-      const chips = h('div', { class: 'chips' });
-      for (const x of near.slice(0, 12)) chips.append(h('button', { class: 'chip', onclick: () => playerCard(x) }, h('span', { class: 'cls-' + x.cls }, x.name), h('small', null, `${x.level} ${raceClass(x)}`)));
-      b.append(h('div', { class: 'sec-h' }, 'Players here', h('small', null, `${near.length > 12 ? `12/${near.length}` : near.length} · tap for their card`)), chips); // what the count counts (#339)
-    }
+    if (!here.children.length && !near.length && !G.intruderHere()) { head.remove(); return; }
+    // players nearby: one row (the least-used part of the list); the names open in a dialog
+    if (near.length) b.append(h('button', { class: 'row players-row', onclick: () => playersHere(near) },
+      h('div', { class: 'ic' }, img(art('icon', 'hearthstone'))),
+      h('div', { class: 't' }, h('b', null, 'Players here'), h('small', null, near.slice(0, 3).map((x) => x.name).join(', ') + (near.length > 3 ? ` and ${near.length - 3} more` : ''))),
+      h('div', { class: 'r tnum' }, String(near.length), h('span', { class: 'nav-arr' }, ' ›'))));
     const foe = G.intruderHere();
     if (foe) b.append(h('div', { class: 'sec-h foe-h' }, 'Enemy player', h('small', null, 'tap to attack')),
       h('div', { class: 'chips' }, h('button', { class: 'chip foe', onclick: () => confirmAttack(foe) }, h('span', null, '⚔ ' + foe.name), h('small', null, `${foe.level} ${D.CLASSES[foe.cls].name}`))));
@@ -1348,6 +1374,11 @@
       }
       b.append(list, h('p', { class: 'ai-note' }, 'Taken bounties track in your Quest Log. Hunt anywhere in this zone, then hand in here.'));
     });
+  }
+  function playersHere(near) {
+    const chips = h('div', { class: 'chips' });
+    for (const x of near.slice(0, 40)) chips.append(h('button', { class: 'chip', onclick: () => { closeDialog(); playerCard(x); } }, h('span', { class: 'cls-' + x.cls }, x.name), h('small', null, `${x.level} ${raceClass(x)}`)));
+    showDialog([h('h3', null, 'Players here'), h('p', { class: 'dim' }, near.length > 40 ? `40/${near.length} · tap for their card` : `${near.length} · tap for their card`), chips, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Close')]);
   }
   function questsTab(b) {
     const P = G.S.player;
