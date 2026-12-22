@@ -271,7 +271,7 @@
   // money as coins, like the original: "12 (gold) 4 (silver) 30 (copper)"; the words stay for screen readers.
   // compact (the player frame): only the two largest coins, so it fits beside the name
   // the group finder's other rows while you're queued (#169): the queue is the reason, not a queue for each of them (#427)
-  const queuedChip = () => h('button', { class: 'chip why', disabled: true }, 'In another queue');
+  const queuedChip = () => h('button', { class: 'chip why gf-busy', disabled: true }, 'In another queue');
   function moneyHtml(c, compact, noZero) {
     const m = G.money(c);
     let parts = [];
@@ -5479,8 +5479,8 @@
   function openSocial(tab) {
     ui.socialTab = tab || ui.socialTab || 'group';
     openSheet('social', 'Social', `${D.REALM} · ${B.onlineCount(G.S, new Date())} players online`, (b) => {
-      const tabs = h('div', { class: 'tabs tabs-fit' }); // five equal tabs that always fit a phone
-      for (const [k, label] of [['group', 'Groups'], ['chat', 'Chat'], ['news', 'News'], ['guild', 'Guild'], ['friends', 'Friends']]) tabs.append(h('button', { class: (ui.socialTab === k ? 'on' : '') + (k === 'friends' && friendsWaiting() ? ' dot' : ''), onclick: () => { ui.socialTab = k; ui.sheetFn(); } }, label));
+      const tabs = h('div', { class: 'tabbar so-tabs', role: 'tablist', style: { gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' } }); // five equal tabs that always fit a phone
+      for (const [k, label] of [['group', 'Groups'], ['chat', 'Chat'], ['news', 'News'], ['guild', 'Guild'], ['friends', 'Friends']]) tabs.append(h('button', { class: (ui.socialTab === k ? 'on' : '') + (k === 'friends' && friendsWaiting() ? ' dot' : ''), role: 'tab', 'aria-selected': String(ui.socialTab === k), onclick: () => { ui.socialTab = k; ui.sheetFn(); ui.sheetBody.scrollTop = k === 'chat' ? ui.sheetBody.scrollHeight : 0; } }, label));
       // pinned, so you can switch tabs even when the chat is scrolled to the newest line
       ui.socialHead = h('div', { class: 'sheet-stick' }, tabs);
       b.append(ui.socialHead);
@@ -5506,7 +5506,6 @@
     const S = G.S, P = S.player, T = window.TRIALS, k = T.season(new Date());
     const note = (t) => h('p', { class: 'ai-note', style: { margin: '4px 0' } }, t);
     if (!T.open(k)) { b.append(note(`Trials begin on 1 ${T.name(0)}. Every dungeon comes back at level ${D.LEVEL_CAP}, harder at each Trial level, with a new mix every month.`)); return; }
-    { const mm = modeMark('trials', 'Trials'); if (mm) b.append(mm); } // the Trials logo on its own tab too (#528)
     const pre = k === -1 ? note(`The Preseason: a trial run until ${T.name(0)} begins at midnight. It counts in your history, but gives no rank title.`) : null;
     const picks = G.trialPicks();
     if (P.level < D.LEVEL_CAP) {
@@ -5514,31 +5513,49 @@
       return;
     }
     const Rec = G.trials(), rating = G.trialRating(), board = G.trialBoard(), wk = Rec.week && Rec.week.id === T.period(new Date()).id ? Rec.week : { n: 0, paid: false }, days = T.daysLeft();
-    b.append(h('div', { class: 'sec-h' }, `${T.name(k)} Trials`, h('small', null, k === -1 ? `until ${T.name(0)}` : `${days} day${days === 1 ? '' : 's'} left`))); if (pre) b.append(pre);
-    b.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'journal'))),
-      h('div', { class: 't' }, h('b', null, `Rating ${rating} · Realm rank: #${board.rank}/${board.of}`), h('small', { style: { whiteSpace: 'normal' } }, `This week: ${Math.min(4, wk.n)}/4 Trials at your best or higher${wk.paid ? ' · bonus paid' : ' · +25 Mentor Marks'}`))));
+    if (pre) b.append(pre);
+    b.append(factLine(['Rating', rating], ['Realm rank', `${board.rank}/${board.of}`], ['This week', wk.paid ? 'Done' : `${Math.min(4, wk.n)}/4`, wk.paid ? 'ok' : ''], ['Ends in', k === -1 ? T.name(0) : `${days} day${days === 1 ? '' : 's'}`]));
     const weekOmens = T.omensFor(T.period(new Date()).id);
-    if (weekOmens.length) b.append(h('div', { class: 'chips', style: { margin: '6px 0 0' } }, h('small', { class: 'dim', style: { alignSelf: 'center' } }, `Omens, until ${G.whenText(G.nextChange('omens'))}:`), ...weekOmens.map((k) => omenChip(k, T.TIER_LVL[T.OMENS[k].tier]))));
-    b.append(h('div', { class: 'btn-row', style: { margin: '6px 0' } }, h('button', { class: 'btn alt', onclick: () => openTrialBoard() }, 'Leaderboard'), h('button', { class: 'btn alt', onclick: () => openTrialHistory() }, 'History')));
-    { // the Trialsworn set (v10.7): earned once per account, shown with what each step needs; and this month's cloak
-      const got = G.account().trialsworn || {}, TS = D.TRIALSWORN, n = Object.keys(TS).filter((x) => got[x]).length, part = (x, label) => `${label} ${got[x] ? '✓' : `(Trial ${TS[x].lvl})`}`;
-      const mc = k >= 0 ? G.monthCloak(k) : null, mHave = mc && (G.account().looks || []).includes(mc.look.join(':')), mPaid = ((got.monthPaid || []).includes(k));
-      const month = k < 0 ? 'The Preseason has no monthly cloak.' : mc ? `This month: the ${mc.name} for Trial 10 in time${mHave ? ' ✓' : ''}.` : `No cloak this month: Trial 10 in time pays ${G.MONTH_FALLBACK_MARKS} Mentor Marks${mPaid ? ' ✓' : ''}.`;
-      b.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'trialsworn_hourglass'))),
-        h('div', { class: 't' }, h('b', null, `Trialsworn set: ${Object.keys(TS).filter((x) => TS[x].lvl != null && got[x]).length}/${Object.keys(TS).filter((x) => TS[x].lvl != null).length}`), h('small', { style: { whiteSpace: 'normal' } }, [part('cloak', 'Cloak'), part('weapons', 'weapon looks'), part('mount', 'Charger'), part('t15', 'glowing set'), part('t20', 'radiant set')].join(' · ') + ' (in time, for all your characters).'),
-          h('small', { style: { whiteSpace: 'normal', color: 'var(--gold)' } }, month),
-          (() => { const ids = G.yearCloaks('year1'), have = new Set(G.account().looks || []), n1 = ids.filter((i) => have.has(D.ITEMS[i].look.join(':'))).length; return h('small', { style: { whiteSpace: 'normal' } }, got.year1 ? `The first year: all 12 cloaks · the ${D.MOUNTS.trialsworn_year1.name} ✓` : `The first year: ${n1} of ${ids.length} cloaks · all ${ids.length} give the ${D.MOUNTS.trialsworn_year1.name}`); })())));
-    }
-    b.append(h('div', { class: 'sec-h' }, k === -1 ? 'The Preseason' : 'This month', h('small', null, 'tap a Trial to pick its level')));
+    b.append(h('div', { class: 'so-more' }, weekOmens.length ? h('button', { class: 'chip', onclick: () => openOmens(weekOmens) }, `Omens (${weekOmens.length})`) : null,
+      h('button', { class: 'chip', onclick: () => openTrialRewards() }, 'Rewards'), h('button', { class: 'chip', onclick: () => openTrialBoard() }, 'Ranking'), h('button', { class: 'chip', onclick: () => openTrialHistory() }, 'History')));
     for (const act of picks) {
       const A = D.ACTIVITIES[act], best = Rec.best[act], why = G.trialBlock(act), max = G.trialMax(act), queued = S.queue && S.queue.act === act && S.queue.trial;
-      b.append(h('div', { class: 'row gf-row' + (why ? ' gf-locked' : '') + (queued ? ' gf-queued' : '') },
+      b.append(h('div', { class: 'row gf-row so-row tap' + (why ? ' gf-locked' : '') + (queued ? ' gf-queued' : ''), onclick: (e) => { if (e.target.closest('button')) return; if (why) toast(why); else openTrialBriefing(act); } },
         actPic(A),
         h('div', { class: 't' }, h('b', null, A.name), h('small', null, why || (best ? `Best: Trial ${best.lvl}, ${best.timed ? 'in time' : 'over par'}` : 'Not tried yet'))),
         queued ? h('button', { class: 'chip', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave')
-          : S.queue && !why ? queuedChip() : h('button', { class: 'chip gold', style: { whiteSpace: 'nowrap' }, disabled: !!why, onclick: () => openTrialBriefing(act) }, `Trial ${max}`)));
+          : S.queue && !why ? queuedChip() : h('button', { class: 'chip gold', disabled: !!why, onclick: () => openTrialBriefing(act) }, `Trial ${max}`)));
     }
-    b.append(note('Beat par to open the next level, or beat it by a wide margin to open two. Each clear pays 5 Mentor Marks plus the Trial level. Omens are extra rules that change on the 1st, 8th, 15th and 22nd: tap one to read it.'));
+  }
+  // this week's Omens with their rules, in one place
+  function openOmens(list) {
+    const T = window.TRIALS;
+    showDialog([h('h3', null, 'Omens'), h('p', { class: 'ai-note' }, `Extra rules until ${G.whenText(G.nextChange('omens'))}.`),
+      ...list.map((o) => h('div', { class: 'so-omen' }, h('b', null, T.OMENS[o].name, h('small', null, `from Trial ${T.TIER_LVL[T.OMENS[o].tier]}`)), h('span', null, T.OMENS[o].rule))),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true);
+  }
+  // facts side by side in one line: label over value
+  function factLine(...facts) {
+    return h('div', { class: 'so-facts' }, ...facts.filter(Boolean).map(([l, v, cls]) => h('div', null, h('small', null, l), h('b', { class: 'tnum ' + (cls || '') }, v))));
+  }
+  // what Trials pay (v10.7 the Trialsworn set, the month's cloak, the first year), and how levels and Omens work
+  function openTrialRewards() {
+    const T = window.TRIALS, k = T.season(new Date()), got = G.account().trialsworn || {}, TS = D.TRIALSWORN, looks = new Set(G.account().looks || []);
+    const line = (l, v, ok) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', { class: ok ? 'gold' : '' }, ok ? 'Owned' : v));
+    const part = (x, label) => line(label, `Trial ${TS[x].lvl} in time`, got[x]);
+    const mc = k >= 0 ? G.monthCloak(k) : null, ids = G.yearCloaks('year1'), n1 = ids.filter((i) => looks.has(D.ITEMS[i].look.join(':'))).length;
+    showDialog([modeMark('trials', 'Trials') || h('h3', null, 'Trials'),
+      h('div', { class: 'sec-h' }, 'Trialsworn set', h('small', null, 'for all your characters')),
+      h('div', { class: 'ai-box' }, part('cloak', 'Cloak'), part('weapons', 'Weapon looks'), part('mount', 'Charger'), part('t15', 'Glowing set'), part('t20', 'Radiant set')),
+      h('div', { class: 'sec-h' }, 'Cloaks'),
+      h('div', { class: 'ai-box' }, k < 0 ? line('Preseason', 'No monthly cloak')
+        : mc ? line(mc.name, 'Trial 10 in time', looks.has(mc.look.join(':')))
+          : h('div', { class: 'ai-row' }, h('span', null, 'This month, Trial 10 in time'), h('b', null, (got.monthPaid || []).includes(k) ? 'Taken' : `${G.MONTH_FALLBACK_MARKS} Mentor Marks`)),
+        line(`${D.MOUNTS.trialsworn_year1.name}: all first-year cloaks`, `${n1}/${ids.length}`, got.year1)),
+      h('div', { class: 'sec-h' }, 'Mentor Marks'),
+      h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, 'Each clear'), h('b', null, '5 + the Trial level')), h('div', { class: 'ai-row' }, h('span', null, '4 a week at your best or higher'), h('b', null, '+25'))),
+      h('p', { class: 'ai-note' }, 'Beat par to open the next level, or by a wide margin to open two. Omens are extra rules that change on the 1st, 8th, 15th and 22nd.'),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true);
   }
   // how a Trial level compares with a normal level-60 run: "−17% health and damage", "normal ...", "+23% ..."
   const trialStrength = (lvl) => { const d = Math.round((window.TRIALS.factor(lvl) - 1) * 100); return Math.abs(d) <= 2 ? 'normal health and damage' : `${d > 0 ? '+' : '−'}${Math.abs(d)}% health and damage`; };
@@ -5746,18 +5763,14 @@
   function groupTab(b) {
     const S = G.S, P = S.player;
     if (S.run) { b.append(h('p', null, `You are in a group for ${S.run.name}.`), h('button', { class: 'btn alt wide', onclick: () => confirmLeaveGroup(() => ui.sheetFn && ui.sheetFn()) }, 'Leave group')); return; }
-    // your role, and what you are queued for
-    const top = h('div', { class: 'gf-top' });
-    const roles = G.roles(), roleRow = h('div', { class: 'gf-roles' }, h('span', { class: 'gf-lbl' }, 'Queue as'));
-    for (const r of roles) roleRow.append(roles.length > 1
-      ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), disabled: !!S.queue, onclick: () => { G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r)
-      : h('span', { class: 'chip gold' }, ROLE_NAME[r] || r));
-    if (roles.length > 1) roleRow.append(h('span', { class: 'gf-hint' }, S.queue ? 'leave the queue to change it' : 'tanks and healers find groups faster'));
-    top.append(roleRow);
-    if (S.queue) top.append(h('div', { class: 'gf-queue' }, h('span', null, 'In queue: ', h('b', null, D.ACTIVITIES[S.queue.act].name + (S.queue.trial ? ` · Trial ${S.queue.trial}` : '')), S.queue.popped ? ' · Group ready' : ''),
+    // one line: your role, or what you are queued for (the role can't change while you queue)
+    const roles = G.roles();
+    b.append(S.queue ? h('div', { class: 'gf-queue' }, h('span', null, 'In queue: ', h('b', null, D.ACTIVITIES[S.queue.act].name + (S.queue.trial ? ` · Trial ${S.queue.trial}` : '')), S.queue.popped ? ' · Group ready' : ''),
       S.queue.popped ? h('button', { class: 'chip gold', onclick: () => showPop(S.queue) }, 'Open') : null, // the pop, if it was closed (#325); the button is the action, the status is the line (#397)
-      h('button', { class: 'chip', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave')));
-    b.append(top);
+      h('button', { class: 'chip', onclick: () => { G.leaveQueue(); ui.sheetFn(); } }, 'Leave'))
+      : h('div', { class: 'so-line' }, h('span', null, 'Queue as'),
+        ...roles.map((r) => roles.length > 1 ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), 'aria-pressed': String(G.role() === r), onclick: () => { G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r) : h('b', null, ROLE_NAME[r] || r)),
+        h('span', { class: 'so-end tnum' }, `Mentor Marks: ${G.account().marks}`)));
     // everything this character can see, with why it can't be done yet
     const all = Object.keys(D.ACTIVITIES).map((k) => ({ k, A: D.ACTIVITIES[k], why: G.activityBlock(k) })).filter((x) => x.why !== 'hidden');
     const travel = (x) => /^Go to /.test(x.why || '');
@@ -5782,35 +5795,43 @@
         : S.queue && (travel(x) || !x.why) ? queuedChip()
         : travel(x) ? h('button', { class: 'chip', onclick: () => { closeSheet(); G.travelRoute(A.where); renderAll(); } }, 'Travel')
         : h('button', { class: 'chip gold', disabled: !!x.why, onclick: () => { G.queueFor(x.k); ui.sheetFn(); } }, 'Queue');
-      return h('div', { class: 'row gf-row gf-slim tap' + (!doable(x) ? ' gf-locked' : '') + (queued ? ' gf-queued' : ''), onclick: (e) => { if (e.target.closest('button')) return; openBriefing(x.k, false); } }, // tap the row for its briefing (v10.4)
+      const tag = (cls, t) => h('i', { class: 'k-' + cls }, t);
+      return h('div', { class: 'row gf-row so-row tap' + (!doable(x) ? ' gf-locked' : '') + (queued ? ' gf-queued' : ''), onclick: (e) => { if (e.target.closest('button')) return; openBriefing(x.k, false); } }, // tap the row for its briefing (v10.4)
         actPic(A),
         h('div', { class: 't' }, h('b', null, A.name, h('span', { class: 'gf-lvl tnum' }, A.minLvl === A.maxLvl ? String(A.minLvl) : `${A.minLvl}–${A.maxLvl}`)),
-          h('small', null, showKind ? h('span', { class: 'gf-kind k-' + kind }, KIND_LABEL[kind]) : null, x.k === G.featuredRaid() ? h('span', { class: 'gf-kind k-featured' }, `Featured until ${untilAt('week')}`) : null, G.isFeaturedDungeon(x.k) ? h('span', { class: 'gf-kind k-featured' }, `Featured: ×${G.FD_MULT} rewards`) : null, qa[x.k] ? h('span', { class: 'gf-kind k-featured' }, 'Your quest') : null, A.worldBoss ? h('span', { class: 'gf-kind k-featured' }, G.worldBossLooted(x.k) ? `World boss · looted until ${untilAt('week')}` : `World boss until ${untilAt('week')}`) : null, A.event ? h('span', { class: 'gf-kind k-featured' }, `${D.EVENTS[A.event].name} · ${(A.event === 'longnight' ? G.lnLoot()[x.k === D.EVENTS.longnight.guest ? 'guest' : 'knocker'] : G.lwDaily().normal) ? 'daily loot ready' : 'loot taken'}`) : null, note)),
+          h('small', { class: 'so-tags' }, ...[ // what matters first: the line cuts at its end
+            note ? h('span', null, note) : null,
+            qa[x.k] ? tag('featured', 'Your quest') : null,
+            A.worldBoss ? tag('featured', G.worldBossLooted(x.k) ? `Looted until ${untilAt('week')}` : `Until ${untilAt('week')}`) : null,
+            A.event ? tag('featured', `${D.EVENTS[A.event].name}: ${(A.event === 'longnight' ? G.lnLoot()[x.k === D.EVENTS.longnight.guest ? 'guest' : 'knocker'] : G.lwDaily().normal) ? 'daily loot ready' : 'loot taken'}`) : null,
+            x.k === G.featuredRaid() ? tag('featured', `Featured until ${untilAt('week')}`) : null,
+            G.isFeaturedDungeon(x.k) ? tag('featured', `Featured: ×${G.FD_MULT} rewards`) : null].filter(Boolean), showKind ? tag(kind, KIND_LABEL[kind]) : null)),
         btn);
     };
     const byLevel = (a, c) => a.A.minLvl - c.A.minLvl || kinds.indexOf(actKind(a.A)) - kinds.indexOf(actKind(c.A));
     if (tab === 'you') {
       // groups asking for help, the daily roulette, then what you can do at your level right now
       if (hw.length) {
-        b.append(h('div', { class: 'sec-h' }, 'Help Wanted', h('small', null, `Mentor Marks: ${G.account().marks}`)));
         for (const r of hw) {
           const A = D.ACTIVITIES[r.act], Dg = D.DUNGEONS[A.dungeon];
           const marks = `${10 + (r.firstTimers ? 5 : 0) + (r.startIdx ? 3 : 0)}–${15 + (r.firstTimers ? 5 : 0) + (r.startIdx ? 3 : 0)} Marks`;
-          b.append(h('div', { class: 'row hw gf-row' },
+          const what = r.startIdx ? `Stuck on ${Dg.pulls[r.startIdx].label}` : 'Full run', left = `${Math.ceil((r.expires - Date.now()) / 60000)} min left`, need = r.role === 'dps' ? 'damage dealer' : r.role;
+          const go = () => { closeDialog(); closeSheet(); G.joinHelpWanted(r.id); renderAll(); };
+          b.append(h('div', { class: 'row hw gf-row so-row tap', onclick: (e) => { if (e.target.closest('button')) return;
+            showDialog([h('h3', null, A.name), h('div', { class: 'ai-box' }, ...[['Asked by', r.posterName], ['Needs a', need], ['Help with', what], r.firstTimers ? ['First-timers', 'Yes'] : null, ['Pays', marks], ['Open for', left]].filter(Boolean).map(([l, v]) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', null, v)))),
+              h('div', { class: 'btn-row' }, S.queue ? null : h('button', { class: 'btn', onclick: go }, 'Help'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true); } },
             actPic(A),
-            h('div', { class: 't' }, h('b', null, `${A.name} needs a ${r.role === 'dps' ? 'damage dealer' : r.role}`),
-              h('small', { style: { whiteSpace: 'normal' } }, `${r.posterName}: ${r.startIdx ? 'stuck on ' + Dg.pulls[r.startIdx].label : 'full run'}${r.firstTimers ? ' · first-timers' : ''} · ${marks} · ${Math.ceil((r.expires - Date.now()) / 60000)} min left`)),
-            S.queue ? queuedChip() : h('button', { class: 'chip gold', onclick: () => { closeSheet(); G.joinHelpWanted(r.id); renderAll(); } }, 'Help')));
+            h('div', { class: 't' }, h('b', null, `${A.name} needs a ${need}`), h('small', null, `Help Wanted · ${marks} · ${left}`)),
+            S.queue ? queuedChip() : h('button', { class: 'chip gold', onclick: go }, 'Help')));
         }
       }
       const rr = G.rouletteReady(), ropts = G.rouletteOptions();
-      if (ropts.length) b.append(h('div', { class: 'row gf-row gf-roulette' },
+      if (ropts.length) b.append(h('div', { class: 'row gf-row so-row gf-roulette' },
         h('div', { class: 'ic' }, img(art('icon', 'hearthstone'))),
         h('div', { class: 't' }, h('b', null, 'Dungeon Roulette', h('span', { class: 'gf-lvl' }, rr ? 'daily' : `again ${clockAt('day')}`)),
-          h('small', null, `${ropts.length === 1 ? 'The one dungeon you can reach' : `A random dungeon from the ${ropts.length} you can reach`}: +15 Mentor Marks, a bonus blue and gold.`)), // issue #14
+h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.length} dungeons`} · +15 Marks, bonus loot`)), // issue #14
         rr && S.queue ? queuedChip() : h('button', { class: 'chip ' + (rr ? 'gold' : 'why'), disabled: !rr, onclick: () => { closeSheet(); G.startRoulette(); renderAll(); } }, rr ? 'Go' : 'Done')));
       let mine = all.filter(atLevel).sort(byLevel);
-      b.append(h('div', { class: 'sec-h' }, 'At your level', h('small', null, `${P.level}`))); // the level once (#495)
       if (!mine.length) {
         // between brackets: offer the closest you have outlevelled, synced down
         mine = all.filter(doable).sort((a, c) => c.A.maxLvl - a.A.maxLvl).slice(0, 4);
@@ -5935,11 +5956,19 @@
   // a guild's raid progress under its name (#565): the furthest raid, and Crestbearer once the newest is cleared on Hard
   function progSmall(pr) { const l = SOC.progressLine(pr); return l ? h('small', { class: 'gprog' }, 'Raids: ' + l, SOC.crestGuild(pr) ? h('b', { class: 'gold' }, ' · Crestbearer') : null) : null; }
   // the realm ranking (#565): every guild with raid progress, both factions, yours marked
-  // a Trials guild's best rating this month (#566)
-  function trialsSmall(gi) { if (gi.style !== 'trials') return null; const r = SOC.guildTrials(gi.g); return h('small', { class: 'gprog' }, r ? `Trials: best rating ${r} this month` : 'Trials: no runs this month yet'); }
+  const openRanking = () => openSheet('ranking', 'Realm ranking', 'by raid progress · weekly', rankingBlock);
+  const styleName = (gi) => gi.style === 'pvp' ? 'PvP' : gi.style[0].toUpperCase() + gi.style.slice(1);
+  const guildFact = (l, v, cls) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', { class: cls || '' }, v));
+  // one guild before you join: what it does, how far it is, and Apply
+  function guildCard(gi, ap) {
+    const ok = G.S.player.level >= gi.min, pr = SOC.guildProgress(gi.g), best = gi.style === 'trials' ? SOC.guildTrials(gi.g) : 0;
+    showDialog([ART.crest ? h('div', { class: 'guild-crest', html: ART.crest(gi.name, gi.faction) }) : null, h('h3', null, '<' + gi.name + '>'), h('p', null, gi.blurb),
+      h('div', { class: 'ai-box' }, guildFact('Type', styleName(gi)), guildFact('Online', `${gi.online}/${gi.members}`), guildFact('Level', `${gi.min}+`), guildFact('Raids', SOC.progressLine(pr) || 'None yet'),
+        SOC.crestGuild(pr) ? guildFact('Crestbearer', SOC.newestRaid().name, 'gold') : null, gi.style === 'trials' ? guildFact('Trials best', best ? String(best) : 'None this month') : null),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn' + (ap || !ok ? ' why' : ''), disabled: !!ap || !ok, onclick: () => { SOC.apply(gi.g); closeDialog(); ui.sheetFn && ui.sheetFn(); } }, ap ? (ap.g === gi.g ? 'Applied' : 'One at a time') : ok ? 'Apply' : `Requires level ${gi.min}`), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true);
+  }
   function rankingBlock(b) {
     const rk = SOC.ranking(), mine = G.S.player.guild;
-    b.append(h('div', { class: 'sec-h' }, 'Realm ranking', h('small', null, 'by raid progress · weekly')));
     b.append(h('div', { class: 'list' }, ...rk.map((r) => h('div', { class: 'row' + (r.g === mine ? ' gold' : ''), style: { gridTemplateColumns: '28px auto 1fr' } },
       h('b', { class: 'tnum', style: { alignSelf: 'center', textAlign: 'center' } }, String(r.rank)),
       h('div', { class: 'ic crest', html: ART.crest ? ART.crest(r.info.name, r.info.faction) : '' }),
@@ -5951,47 +5980,33 @@
     const S = G.S, P = S.player;
     if (P.guild < 0) {
       const ap = S.soc && S.soc.applied && S.soc.applied.until > Date.now() ? S.soc.applied : null;
-      b.append(h('p', null, ap ? `You applied to <${B.GUILDS[ap.g]}>. ${ap.waiting ? 'A member answers when one is online.' : 'An officer will answer soon.'}` : 'You are not in a guild. Pick one and apply, or watch General for recruiters.'));
-      b.append(h('div', { class: 'sec-h' }, 'Guilds', h('small', null, (D.RACES[P.race] || {}).faction === 'horde' ? 'Krugar' : 'Accord')));
-      for (const gi of SOC.myGuilds()) {
-        const ok = P.level >= gi.min;
-        b.append(h('div', { class: 'row', style: { gridTemplateColumns: 'auto 1fr auto' } },
-          h('div', { class: 'ic crest', html: ART.crest ? ART.crest(gi.name, gi.faction) : '' }),
-          h('div', { class: 't' }, h('b', null, '<' + gi.name + '>'), h('small', { style: { whiteSpace: 'normal' } }, `${gi.style === 'pvp' ? 'PvP' : gi.style[0].toUpperCase() + gi.style.slice(1)} · ${gi.online}/${gi.members} online · level ${gi.min}+. ${gi.blurb}`), progSmall(SOC.guildProgress(gi.g)), trialsSmall(gi)),
-          h('button', { class: 'chip gold', disabled: !!ap || !ok, onclick: () => { SOC.apply(gi.g); ui.sheetFn(); } }, ok ? 'Apply' : `Level ${gi.min}+`)));
-      }
-      rankingBlock(b);
+      b.append(h('p', { class: 'so-note' }, ap ? `Applied to <${B.GUILDS[ap.g]}>. ${ap.waiting ? 'A member answers when one is online.' : 'An officer will answer soon.'}` : 'No guild yet. Tap one to see it and apply.'));
+      for (const gi of SOC.myGuilds()) b.append(h('button', { class: 'row nav so-row' + (P.level < gi.min ? ' gf-locked' : '') + (ap && ap.g === gi.g ? ' gf-queued' : ''), onclick: () => guildCard(gi, ap) },
+        h('div', { class: 'ic crest', html: ART.crest ? ART.crest(gi.name, gi.faction) : '' }),
+        h('div', { class: 't' }, h('b', null, '<' + gi.name + '>'), h('small', null, `${styleName(gi)} · ${gi.online}/${gi.members} online · level ${gi.min}+`)),
+        h('div', { class: 'r' }, ap && ap.g === gi.g ? 'Applied' : h('span', { class: 'nav-arr' }, '›'))));
+      b.append(h('div', { class: 'so-more' }, h('button', { class: 'chip', onclick: openRanking }, 'Realm ranking')));
       return;
     }
     const gi = SOC.guildInfo(P.guild), st = SOC.standing(), r = SOC.rank(), R = SOC.RANKS, nx = R[r + 1];
     const mates = S.bots.filter((x) => x.guild === P.guild);
     const on = mates.filter((x) => B.isOnline(x, new Date()));
-    if (ART.crest) b.append(h('div', { class: 'guild-crest', role: 'img', 'aria-label': `<${gi.name}> crest`, html: ART.crest(gi.name, gi.faction) })); // #525
-    b.append(h('div', { class: 'sec-h' }, '<' + gi.name + '>', h('small', null, `${gi.style === 'pvp' ? 'PvP' : gi.style[0].toUpperCase() + gi.style.slice(1)} · ${on.length}/${mates.length} online`)));
-    b.append(h('div', { class: 'ai-box' },
-      h('div', { class: 'ai-row' }, h('span', null, 'Your rank'), h('b', null, R[r].name)),
-      h('div', { class: 'ai-row' }, h('span', null, 'Guild standing'), h('b', { class: 'tnum' }, nx ? `${st}/${nx.at}` : String(st))), // n/max, as everywhere (#399)
-      h('div', { class: 'xpbar', style: { height: '6px', background: '#1a140c', borderRadius: '3px', overflow: 'hidden', margin: '6px 0' } }, h('i', { style: { display: 'block', height: '100%', width: (nx ? Math.min(100, Math.round((st - R[r].at) / (nx.at - R[r].at) * 100)) : 100) + '%', background: 'var(--gold)' } })),
-      h('p', { class: 'ai-note', style: { margin: 0 } }, 'Perks: ' + (R.slice(1, r + 1).map((k) => k.perk).join(' · ') || 'none yet') + (nx ? `. Next, ${nx.name}: ${nx.perk}.` : '.')),
-      h('p', { class: 'ai-note', style: { margin: '4px 0 0' } }, 'Earn standing by helping guildmates: their requests appear in guild chat. Tap one to help.')));
-    { const rk = SOC.ranking(), me = rk.find((x) => x.g === P.guild), line = me && SOC.progressLine(me.pr); // raid progress and the realm ranking (#565)
-      b.append(h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, 'Raids'), h('b', null, line || 'None yet')),
-        h('div', { class: 'ai-row' }, h('span', null, 'Realm rank'), h('b', { class: 'tnum' }, me ? `${me.rank}/${rk.length}` : '—')),
-        gi.style === 'trials' ? h('div', { class: 'ai-row' }, h('span', null, 'Trials best'), h('b', { class: 'tnum' }, String(SOC.guildTrials(gi.g)))) : null,
-        me && me.crest ? h('div', { class: 'ai-row' }, h('span', null, 'Crestbearer'), h('b', { class: 'gold' }, SOC.newestRaid().name)) : null)); }
-    b.append(h('p', { style: { margin: 0, fontStyle: 'italic', color: '#c9b88a' } }, 'Message of the day: ' + SOC.motd(P.guild)));
-    const wk = SOC.week();
-    if (wk) b.append(h('div', { class: 'ai-box' },
-      h('div', { class: 'ai-row' }, h('span', null, 'Weekly goal'), h('b', { class: 'tnum' }, wk.done ? 'Done' : `${Math.min(wk.got, wk.goal)}/${wk.goal}`)),
-      h('div', { style: { height: '6px', background: '#1a140c', borderRadius: '3px', overflow: 'hidden', margin: '6px 0' } }, h('i', { style: { display: 'block', height: '100%', width: Math.min(100, Math.round(wk.got / wk.goal * 100)) + '%', background: wk.done ? '#6b8f3a' : 'var(--gold)' } })),
-      h('p', { class: 'ai-note', style: { margin: 0 } }, `The guild wants ${wk.goal} ${wk.what} this week. Everything you do counts. Reward: gold and +100 standing.`)));
+    const rk = SOC.ranking(), me = rk.find((x) => x.g === P.guild), wk = SOC.week();
+    const bar = (pct, done) => h('div', { class: 'so-bar' + (done ? ' done' : '') }, h('i', { style: { width: Math.max(0, Math.min(100, Math.round(pct))) + '%' } }));
+    b.append(h('div', { class: 'row so-guild' }, h('div', { class: 'ic crest', role: 'img', 'aria-label': `<${gi.name}> crest`, html: ART.crest ? ART.crest(gi.name, gi.faction) : '' }), // #525
+      h('div', { class: 't' }, h('b', null, '<' + gi.name + '>'), h('small', null, `${styleName(gi)} · ${on.length}/${mates.length} online`), h('small', { class: 'so-motd' }, SOC.motd(P.guild)))));
+    b.append(factLine(['Raids', (me && SOC.progressLine(me.pr)) || 'None yet'], ['Realm rank', me ? `${me.rank}/${rk.length}` : '—'], gi.style === 'trials' ? ['Trials best', String(SOC.guildTrials(gi.g))] : null, me && me.crest ? ['Crestbearer', 'Yes', 'gold'] : null)); // raid progress and the realm ranking (#565)
+    const perks = () => showDialog([h('h3', null, 'Guild ranks'), h('div', { class: 'ai-box' }, ...R.slice(1).map((k, i) => guildFact(`${k.name}: ${k.perk}`, i + 1 <= r ? 'Unlocked' : `${st}/${k.at}`, i + 1 <= r ? 'gold' : ''))), h('p', { class: 'ai-note' }, 'Help guildmates to earn standing: their requests are on the Guild tab and in guild chat.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true);
+    b.append(h('button', { class: 'row nav so-goal', onclick: perks }, h('div', { class: 't' }, h('div', { class: 'ai-row' }, h('span', null, `Your rank: ${R[r].name}`), h('b', { class: 'tnum' }, nx ? `${st}/${nx.at} to ${nx.name}` : 'Top rank')), bar(nx ? (st - R[r].at) / (nx.at - R[r].at) * 100 : 100)), h('span', { class: 'nav-arr' }, '›'))); // n/max, as everywhere (#399)
+    if (wk) b.append(h('button', { class: 'row nav so-goal', onclick: () => showDialog([h('h3', null, 'Weekly goal'), h('p', null, `The guild wants ${wk.goal} ${wk.what} this week. Everything you do counts.`), h('div', { class: 'ai-box' }, guildFact('Reward', 'Gold, +100 standing')), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true) },
+      h('div', { class: 't' }, h('div', { class: 'ai-row' }, h('span', null, `Weekly goal: ${wk.what}`), h('b', { class: 'tnum' }, wk.done ? 'Done' : `${Math.min(wk.got, wk.goal)}/${wk.goal}`)), bar(wk.got / wk.goal * 100, wk.done)), h('span', { class: 'nav-arr' }, '›')));
     const reqs = S.chat.filter((m) => m.act && m.act.guild && m.act.state === 'open').slice(-6).reverse();
     b.append(h('div', { class: 'sec-h' }, 'Guild requests', h('small', null, reqs.length ? 'tap to help' : 'none right now')));
-    for (const m of reqs) b.append(h('button', { class: 'row', style: { gridTemplateColumns: '1fr auto', textAlign: 'left' }, onclick: () => msgDialog(m) }, h('div', { class: 't' }, h('b', { class: 'cls-' + (m.cls || '') }, m.from), h('small', { html: richText(m.text), style: { whiteSpace: 'normal' } })), h('span', { class: 'chip gold' }, 'Help')));
-    b.append(h('div', { class: 'sec-h' }, 'Online'));
-    b.append(h('div', { class: 'list' }, ...on.slice(0, 30).map((x) => h('button', { class: 'row', style: { minHeight: '36px' }, onclick: () => playerCard(x) }, h('div', { class: 'ic' }, img(art('portrait', looks(x)))), h('div', { class: 't' }, h('b', { class: 'cls-' + x.cls }, x.name), h('small', null, `Level ${x.level} ${D.CLASSES[x.cls].name}`))))));
-    rankingBlock(b);
-    b.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => showDialog([h('h3', null, `Leave <${gi.name}>?`), h('p', null, 'Your guild standing resets to zero.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { SOC.leaveGuild(); closeDialog(); ui.sheetFn && ui.sheetFn(); } }, 'Leave'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Stay'))], true) }, 'Leave guild')));
+    for (const m of reqs) b.append(h('button', { class: 'row so-req', onclick: () => msgDialog(m) }, h('div', { class: 't' }, h('b', { class: 'cls-' + (m.cls || '') }, m.from), h('small', { html: richText(m.text) })), h('span', { class: 'chip gold' }, 'Help')));
+    b.append(h('div', { class: 'so-more' },
+      h('button', { class: 'chip', onclick: () => openSheet('guildmates', 'Online', `<${gi.name}> · ${on.length}/${mates.length}`, (c) => c.append(on.length ? h('div', { class: 'list' }, ...on.slice(0, 30).map((x) => h('button', { class: 'row so-row', onclick: () => playerCard(x) }, h('div', { class: 'ic' }, img(art('portrait', looks(x)))), h('div', { class: 't' }, h('b', { class: 'cls-' + x.cls }, x.name), h('small', null, `Level ${x.level} ${D.CLASSES[x.cls].name}`))))) : h('p', { class: 'so-note' }, 'No one is online right now.'))) }, `Online (${on.length})`),
+      h('button', { class: 'chip', onclick: openRanking }, 'Realm ranking'),
+      h('button', { class: 'chip', onclick: () => showDialog([h('h3', null, `Leave <${gi.name}>?`), h('p', null, 'Your guild standing resets to zero.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { SOC.leaveGuild(); closeDialog(); ui.sheetFn && ui.sheetFn(); } }, 'Leave'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Stay'))], true) }, 'Leave guild')));
   }
 
 

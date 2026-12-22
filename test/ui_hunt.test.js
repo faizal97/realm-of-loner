@@ -187,3 +187,11 @@ test('a run\'s member boxes and the town\'s people tiles have their own grids', 
   assert.strictEqual((css.match(/^\.pgrid \{/gm) || []).length, 1); assert.strictEqual((css.match(/^\.rgrid \{/gm) || []).length, 1);
   assert.match(fnSrc('runBoxes'), /class: 'rgrid'/);
 });
+
+// Social is opened many times a session: a row says what it is, and the long text waits behind a tap
+test('Social: guilds and Trials keep their long text one tap away', () => {
+  const guild = fnSrc('guildTab'), trials = fnSrc('trialsTab');
+  assert.doesNotMatch(guild, /blurb|rankingBlock\(b\)/); assert.match(fnSrc('guildCard'), /gi\.blurb/); assert.match(guild, /openRanking/);
+  assert.doesNotMatch(trials, /modeMark|TRIALSWORN/); assert.match(fnSrc('openTrialRewards'), /TRIALSWORN/); assert.match(fnSrc('openOmens'), /\.rule/);
+  assert.match(trials, /if \(why\) toast\(why\)/); // a locked Trial's reason can be longer than its row
+});
