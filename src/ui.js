@@ -357,6 +357,9 @@
   const runMode = () => !!(G.S && (G.S.run || G.S.bg || G.S.brawl));
   function applyRunMode() {
     const rm = runMode();
+    // the fight view (v10.21): in a fight out of a dungeon or raid the world takes the panel's space
+    const fv = !!(G.S && G.fight && !G.S.run);
+    if (app.classList.contains('fightview') !== fv) { app.classList.toggle('fightview', fv); if (els.scene) els.scene._sz = null; }
     if (app.classList.contains('runmode') !== rm) {
       app.classList.toggle('runmode', rm); sheetTop();
       if (rm) { let told = true; try { told = localStorage.getItem('azsolo.tabsHidTold') === '1'; localStorage.setItem('azsolo.tabsHidTold', '1'); } catch (e) { } if (!told) toast('Bags, Hero, Quests and Social are in the menu, top left, during runs.', true); }
@@ -608,7 +611,7 @@
   }
   function spriteEl(src, pos, cls, np) {
     // w% of a 5:3 stage, from the stage's height (#65): the scene below its 32 px strip (#83), so no unit is drawn into it
-    const st = { width: `calc(${pos.w} * 1.6667 * (1cqh - ${STRIP / 100}px))`, bottom: `calc(${pos.b} * (1cqh - ${STRIP / 100}px))` };
+    const st = { width: `calc(${pos.w} * 1.6667 * var(--u))`, bottom: `calc(${pos.b} * var(--u) + var(--feet))` }; // --u: 1% of the stage's height (style.css)
     if (pos.l != null) st.left = pos.l + '%'; else st.right = pos.r + '%';
     st.zIndex = String(100 - Math.round(pos.b));
     return h('div', { class: 'sprite ' + (cls || ''), style: st }, np || null, img(src));
@@ -748,6 +751,7 @@
       el.classList.toggle('targeted', +uid === G.pUnit.target);
       el.classList.toggle('ally-sel', +uid === C.allyTarget && C.allies.length > 1);
     }
+    els.panel.querySelectorAll('[data-foe]').forEach((b) => b.classList.toggle('sel', +b.dataset.foe === G.pUnit.target));
   }
 
   // floating combat text
@@ -1141,7 +1145,7 @@
       const tmp = document.createElement('div'); fightPanel(tmp);
       const key = tmp.innerHTML.replace(/(data-pf="[^"]*">)[\s\S]*?(<\/div>)/g, '$1$2');
       if (p._fight === G.fight && p._fk === key && p.firstChild) return;
-      p._fight = G.fight; p._fk = key; p.replaceChildren(...tmp.childNodes); return;
+      p._fight = G.fight; p._fk = key; p.replaceChildren(...tmp.childNodes); markTargets(); return;
     }
     p._fk = null;
     const scroll = p.scrollTop;
@@ -1487,7 +1491,7 @@
   }
   function partyBlock(p) {
     const S = G.S, C = G.fight;
-    const pf = h('div', { class: 'pf' });
+    const pf = h('div', { class: 'pf' + (C ? ' compact' : '') }); // the fight view: two to a row (v10.21)
     for (const m of S.wparty.members) {
       const u = C ? C.allies.find((x) => x.memberRef === m) : null;
       const st = E.statsFor(m); const hp = u ? u.hp : (m.hp == null ? st.maxHp : m.hp);
@@ -1501,7 +1505,8 @@
     const left = Math.max(0, S.wparty.until - Date.now());
     // a player who can heal an ally always sees where heals go, in place of "XP is shared" (#156)
     const heals = G.healsAllies() && !(S.wparty.meet && !C);
-    p.append(h('div', { class: 'sec-h' }, 'Party', h('small', { class: heals ? 'heal-to' : null }, heals ? healLine() : C ? 'XP is shared' : S.wparty.meet ? `meeting at ${D.PLACES[S.wparty.place].name}` : `about ${Math.ceil(left / 60000)} min left`)), pf);
+    if (C && !heals) p.append(pf);
+    else p.append(h('div', { class: 'sec-h' }, 'Party', h('small', { class: heals ? 'heal-to' : null }, heals ? healLine() : S.wparty.meet ? `meeting at ${D.PLACES[S.wparty.place].name}` : `about ${Math.ceil(left / 60000)} min left`)), pf);
     if (!C) p.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => G.leaveParty() }, 'Leave party')));
   }
   // a party frame keeps its tap (who your heals go to); holding it for half a second opens the player card (#84)
@@ -1617,22 +1622,28 @@
     list.append(h('div', { class: 'row off joining' }, h('div', { class: 'ic mob' }, img(mobArt(k))),
       h('div', { class: 't' }, h('b', null, D.MOBS[k].name), h('small', { 'data-joins': '1' }, `joins in ${Math.max(1, Math.ceil(C.addAt.t - C.t))} s`))));
   }
+  // the fight view's one row (v10.21): with several enemies, a chip each (health, whom it attacks, its effects); with
+  // one, the quest it counts for, as its name and health are in the target frame and the world. Then the way out
   function fightPanel(p) {
-    const C = G.fight;
+    const C = G.fight, live = C.enemies.filter((u) => !u.dead), many = live.length > 1 || !!(C.addAt && C.addAt.inst);
     if (G.S.wparty) partyBlock(p);
-    const list = h('div', { class: 'list' });
-    for (const u of C.enemies) {
-      const tgt = C.units[u.target];
-      list.append(h('button', { class: 'row' + (u.dead ? ' off' : ''), onclick: () => { G.setTarget(u.uid); renderTarget(); markTargets(); } },
-        h('div', { class: 'ic mob' }, img(u.kind === 'mob' ? mobArt(u.key) : art('portrait', looks(u.char)))),
-        h('div', { class: 't' }, h('b', null, h('span', { style: { color: conColor(u.level) } }, u.level + ' '), u.name), h('small', null, u.dead ? 'Dead' : [u.kind !== 'mob' ? `${(D.RACES[u.race] || {}).name || ''} ${D.CLASSES[u.cls].name}`.trim() : '', u.key === 'practice_target' ? 'Never strikes back' : tgt ? 'Attacking ' + (tgt.kind === 'player' ? 'you' : tgt.name) : ''].filter(Boolean).join(' · '))), // the Rehearsal's target (#256)
-        h('div', { class: 'r tnum', 'data-hp': u.uid }, ''),
-        h('div', { class: 'buffs rowbuffs', 'data-au': u.uid })));
+    const left = h('div', { class: 'fv-foes' });
+    if (many) {
+      for (const u of live) {
+        const tgt = C.units[u.target], on = u.key === 'practice_target' ? 'Never strikes back' : tgt ? (tgt.kind === 'player' ? 'on you' : 'on ' + tgt.name.split('-')[0]) : '';
+        left.append(h('button', { class: 'fv-foe', 'data-foe': u.uid, 'aria-label': `Target ${u.name}, level ${u.level}`, onclick: () => { G.setTarget(u.uid); renderTarget(); markTargets(); } },
+          h('div', { class: 'ic mob' }, img(u.kind === 'mob' ? mobArt(u.key) : art('portrait', looks(u.char)))),
+          h('div', { class: 't' }, h('b', { class: 'tnum', 'data-hp': u.uid }, ''), h('small', null, on)), h('div', { class: 'buffs rowbuffs', 'data-au': u.uid })));
+      }
+      if (C.addAt && C.addAt.inst) left.append(h('div', { class: 'fv-foe joining' }, h('div', { class: 'ic mob' }, img(mobArt(C.addAt.inst.key))),
+        h('div', { class: 't' }, h('small', { 'data-joins': '1' }, `joins in ${Math.max(1, Math.ceil(C.addAt.t - C.t))} s`))));
+    } else {
+      const u = live[0], key = u && u.kind === 'mob' ? u.key : null;
+      const pr = key && Object.keys(G.S.player.quests).flatMap((q) => G.questProgress(q)).find((x) => x.have < x.n && x.o && Object.values(x.o).includes(key));
+      const text = key === 'practice_target' ? 'Never strikes back' : pr ? `${pr.label}: ${pr.have}/${pr.n}` : '';
+      if (text) left.append(h('span', { class: 'fv-quest tnum' }, text));
     }
-    joiningRow(C, list); // out questing too, where social pulls happen (#122)
-    p.append(h('div', { class: 'sec-h' }, 'In combat', h('small', null, 'tap an enemy to target it')), list);
-    p.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn alt', onclick: () => G.flee() }, G.fight && (G.fight.kind === 'duel' || G.fight.kind === 'brawl') ? 'Yield' : G.fight && G.fight.kind === 'rehearsal' ? 'Stop' : 'Run away')));
-    tracker(p);
+    p.append(h('div', { class: 'fv-row' }, left, h('button', { class: 'btn alt', onclick: () => G.flee() }, C.kind === 'duel' || C.kind === 'brawl' ? 'Yield' : C.kind === 'rehearsal' ? 'Stop' : 'Run away')));
   }
   const MARK_SYM = { skull: '☠', cross: '✖' };
   // the run's scoreboard: clock against par, Momentum, and whether it is still flawless

@@ -1038,7 +1038,8 @@ svg.sym { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: 
 /* scene: about a fifth of the screen; the art fills it, and sprites are sized from its height so they shrink with it */
 .scene { aspect-ratio: auto; height: clamp(140px, 21vh, 200px); max-height: none; container-type: size; }
 .scene .bg { object-position: 50% 70%; }
-.sprite { width: calc(30 * 1.6667 * (1cqh - .32px)); }
+.scene { --u: calc(1cqh - .32px); --feet: 0px; } /* 1% of the stage below its strip: sprites are sized and placed in it */
+.sprite { width: calc(30 * 1.6667 * var(--u)); }
 /* chat: the newest line only; tap to open the full chat */
 .chat.folded { height: 34px; }
 /* party frames, compact: name and health in a 30 px row, your target outlined, tap to heal as before */
@@ -1569,3 +1570,35 @@ span.wk-medal img { width: 100%; height: 100%; }
 .brief-pulls .row { padding-block: 6px; }
 .brief-cta { position: sticky; bottom: 0; z-index: 2; margin: 12px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(20, 13, 7, 0), #140d07 26%); }
 .brief-cta .btn { flex: 1; min-height: 46px; }
+
+/* ---------- the fight view (v10.21): out of a run, a fight gives the panel's space to the world */
+#app.fightview { grid-template-rows: auto minmax(140px, 1fr) auto auto auto auto; }
+.fightview .scene { height: auto; --u: min(1cqh - .32px, .81cqw); --feet: 5cqh; } /* capped by the width, so two fighters never overlap */
+.fightview .sprite .np { font-size: 13px; }
+.fightview .sprite .np .hpb { width: 72px; height: 7px; }
+.fightview .panel { padding: 6px 12px; gap: 6px; overflow: visible; min-width: 0; grid-template-columns: minmax(0, 1fr); } /* min-width: long chips scroll in their row, never widen the screen */
+.fightview .panel .pf { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.fightview .panel .pfr { min-height: 40px; }
+.fightview .panel .pfr .rc { display: none; }
+.fightview .panel .pfr .rowbuffs { width: 45px; }
+.fightview .ev-lantern { display: none; }
+.fightview .tip-card { top: 98px; } /* over the sky, above the fighters */
+.fightview .toasts { top: 100px; }
+.fv-row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fv-foes { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.fv-foes::-webkit-scrollbar { display: none; }
+.fv-foe { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 8px 3px 4px; border: 1px solid var(--edge); border-radius: 4px; background: #17110a; color: var(--text); text-align: left; }
+.fv-foe.sel { border-color: #ffd84a; box-shadow: inset 0 0 0 1px #ffd84a; }
+.fv-foe .ic { width: 30px; height: 30px; overflow: hidden; }
+.fv-foe .ic img { width: 100%; height: 100%; object-fit: contain; }
+.fv-foe .t { display: grid; }
+.fv-foe .t b { font: 700 14px/1.1 var(--body); }
+.fv-foe .t small { color: var(--muted); font: 600 11px/1.2 var(--body); white-space: nowrap; }
+.fv-foe .rowbuffs { max-width: 40px; max-height: 34px; overflow: hidden; }
+.fv-foe .rowbuffs:empty { display: none; }
+.fv-foe.joining { opacity: .65; }
+.fv-quest { color: var(--gold); font: 600 13px/1.25 var(--body); }
+.fv-row .btn { flex: none; min-height: 44px; padding: 0 16px; }
+/* several enemies stand close: only your target carries its name, the others a short bar (their chips are below) */
+.fightview .sprite:not(.friend):not(.targeted) .np > span:not(.mk) { display: none; }
+.fightview .sprite:not(.targeted) .np .hpb { width: 52px; }
