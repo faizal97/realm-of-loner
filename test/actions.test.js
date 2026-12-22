@@ -143,6 +143,7 @@ const ACTIONS = {
   abankBuyTab: () => G.abankBuyTab(), // the account bank (#286)
   abankDeposit: () => { if (G.S.player.bags.length) G.abankDeposit(0); G.abankWithdraw((ABANK.view(G.abank())[0] || {}).key); },
   learnExpertRiding: () => { G.S.player.riding = true; G.learnExpertRiding(); },
+  setPace: () => { G.setPace('careful'); if (inRun()) { G.setPace('fast'); assert.strictEqual(G.S.run.pace, 'fast'); } },
   repairAll: () => { G.wear(); G.repairAll(false); if (inRun()) { G.wear(); G.repairAll(true); } },
 };
 

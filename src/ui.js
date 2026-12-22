@@ -1726,7 +1726,7 @@
     // set once, read often: Tactics and Boss plan fold to one line (closed by default) so the pull and the party stay on screen
     // the three paces side by side as facts, read from G.PACE (#38, design mindset §1: every fact, never the answer)
     const PN = { careful: 'Careful', normal: 'Normal', fast: 'Fast' }, pct = (x) => Math.round(x * 100) + '%';
-    const paceFact = (k) => { const Q = G.PACE[k]; return `rests at least ${(6.5 * Q.rest).toFixed(1)} sec, then pulls once everyone has ${pct(Q.hp)} health and ${pct(Q.mana)} mana (${pct(Math.max(Q.hp, Q.bossHp))} of both before a boss) · ${Q.chain != null ? `pulls the next group too about 1 time in ${Math.round(1 / Q.chain)}` : Q.extra ? 'sometimes pulls the next group too, less with a skilled tank' : 'never pulls the next group too'}`; };
+    const paceCol = (k) => { const Q = G.PACE[k]; return [`${+(6.5 * Q.rest).toFixed(1)} sec`, pct(Q.hp), pct(Q.mana), pct(Math.max(Q.hp, Q.bossHp)), Q.chain != null ? `1 in ${Math.round(1 / Q.chain)}` : Q.extra ? 'Some' : 'None']; };
     // the boss plan first (#597): the pace's three fact rows pushed its buttons below the fold of a phone's run panel
     const pull = R.pulls[R.idx];
     if (part === 'plan' && pull) {
@@ -1735,10 +1735,9 @@
       else p.append(h('div', { class: 'sec-h' }, 'Boss plan', h('small', null, bp === 'boss' ? 'Burn the boss' : bp === 'adds' ? 'Adds first' : 'Not set: the group improvises')),
         h('div', { class: 'chips' }, chip('Burn the boss', bp === 'boss', () => G.setBossPlan('boss')), chip('Adds first', bp === 'adds', () => G.setBossPlan('adds'))));
     }
-    if (part === 'plan') p.append(h('div', { class: 'sec-h' }, 'Pace', h('small', null, PN[pace])),
-      ...[h('div', { class: 'chips' }, chip('Careful', pace === 'careful', () => G.setPace('careful')), chip('Normal', pace === 'normal', () => G.setPace('normal')), chip('Fast', pace === 'fast', () => G.setPace('fast'))),
-        // 'row nav': no icon, so the text takes the first column (a plain .row puts it in the 34 px icon column, one word wide)
-        h('div', { class: 'list' }, ...['careful', 'normal', 'fast'].map((k) => h('div', { class: 'row nav' + (k === pace ? ' gold' : '') }, h('div', { class: 't' }, h('b', null, PN[k]), h('small', { style: { whiteSpace: 'normal' } }, paceFact(k))))))]);
+    if (part === 'plan') p.append(h('div', { class: 'sec-h' }, 'Pace', h('small', null, 'the group pulls when everyone has')),
+      h('div', { class: 'pace-t' }, h('div', { class: 'pace-l' }, ...['', 'Rest, at least', 'Health', 'Mana', 'Both, for a boss', 'Extra pulls'].map((x) => h('span', null, x))),
+        ...['careful', 'normal', 'fast'].map((k) => h('button', { class: 'pace-c' + (k === pace ? ' on' : ''), 'aria-pressed': String(k === pace), onclick: () => { G.setPace(k); renderPanel(); } }, h('b', null, PN[k]), ...paceCol(k).map((x) => h('span', null, x))))));
     const ko = R.killOrder || 'focus';
     if (false) p.append(...foldSec('run.killorder', 'Kill order', // hidden (v10.4): in the sims it changed almost nothing, and a choice that does not matter is not a choice ko === 'spread' ? 'Spread · each on a different enemy, more area attacks' : 'One at a time · everyone on the marked target',
       [h('div', { class: 'chips' }, chip('One at a time', ko === 'focus', () => G.setKillOrder('focus')), chip('Spread', ko === 'spread', () => G.setKillOrder('spread')))]));
@@ -1783,10 +1782,18 @@
     const body = h('div', { class: 'run-info' });
     const fill = () => {
       body.replaceChildren();
-      const dots = h('div', { class: 'progress-dots' }); R.pulls.forEach((pl, i) => dots.append(h('i', { class: (pl.boss ? 'boss ' : '') + (i < R.idx ? 'done' : i === R.idx ? 'now' : '') })));
-      body.append(dots, h('p', null, 'Fighting: ' + R.pulls[Math.min(R.idx, R.pulls.length - 1)].label)); runScore(body, R); tacticsBlock(body, R, 'plan');
+      const n = R.pulls.length, par = runPar(R), bosses = R.pulls.map((x, k) => x.boss ? k : -1).filter((k) => k >= 0), nb = bosses.find((k) => k >= R.idx);
+      const fact = (l, v, cls) => h('div', null, h('small', null, l), h('b', { class: 'tnum ' + (cls || '') }, v));
+      body.append(h('div', { class: 'ri-facts' }, fact('Pull', `${Math.min(R.idx + 1, n)}/${n}`),
+        fact(par ? 'Time / par' : 'Time', [h('span', { 'data-clock': '1' }, G.fmtClock(G.runClock())), par ? ` / ${G.fmtClock(par)}` : '']),
+        bosses.length ? fact('Bosses killed', `${bosses.filter((k) => k < R.idx).length}/${bosses.length}`) : null,
+        fact('Flawless', R.wipes ? `Lost, ${R.wipes} wipe${R.wipes === 1 ? '' : 's'}` : 'Yes, no wipes', R.wipes ? 'no' : 'ok'),
+        R.momentum ? fact('Momentum', `×${R.momentum}`) : null));
+      if (nb != null) body.append(h('p', { class: 'ri-next' }, nb === R.idx ? 'Boss now: ' : 'Next boss: ', h('b', null, R.pulls[nb].label), nb === R.idx ? '' : ` · pull ${nb + 1}`));
+      if ((R.omens || []).length) body.append(h('div', { class: 'chips' }, h('small', { class: 'dim', style: { alignSelf: 'center' } }, 'Omens:'), ...R.omens.map((k) => omenChip(k))));
+      tacticsBlock(body, R, 'plan');
     };
-    fill(); body.addEventListener('click', (e) => { if (e.target.closest('.chip') && !e.target.closest('.score')) setTimeout(() => { if (body.isConnected && G.S.run === R) fill(); }, 0); });
+    fill(); body.addEventListener('click', (e) => { if (e.target.closest('.chip, .pace-c')) setTimeout(() => { if (body.isConnected && G.S.run === R) fill(); }, 0); });
     showDialog([h('h3', null, R.name), body, h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: closeDialog }, 'Back'), h('button', { class: 'btn alt', onclick: () => { closeDialog(); confirmLeaveGroup(); } }, 'Leave'))], true);
   }
   // a fight in a dungeon or raid (v10.21): no tabs. The enemies' cards with Mark, then a box per member, always in view:

@@ -1706,3 +1706,12 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .scene .strip .run-prog small { display: block; font: 600 11px/1.15 var(--body); color: var(--muted); }
 .scene .strip .run-prog.no small { color: #ff8a6a; }
 .run-info { display: grid; gap: 8px; text-align: left; } .run-info > p { margin: 0; text-align: left; }
+.ri-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; background: #17110a; }
+.ri-facts small { display: block; color: var(--muted); font: 600 12px/1.2 var(--body); } .ri-facts b { font: 700 16px/1.25 var(--body); color: var(--text); }
+.ri-facts b.ok { color: #5fd46a; } .ri-facts b.no { color: #ff8a6a; }
+.ri-next { color: var(--muted); font-size: 14px; } .ri-next b { color: var(--text); }
+.pace-t { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); gap: 4px; }
+.pace-t span, .pace-t b { display: block; height: 25px; font: 600 13px/25px var(--body); white-space: nowrap; }
+.pace-l { padding: 5px 0; color: var(--muted); }
+.pace-c { padding: 4px 0; border: 1px solid var(--edge); border-radius: 4px; background: #17110a; color: var(--text); text-align: center; }
+.pace-c b { font-weight: 700; } .pace-c.on { border-color: #ffd84a; box-shadow: inset 0 0 0 1px #ffd84a; background: #2a1f0e; } .pace-c.on b { color: #ffd84a; }
