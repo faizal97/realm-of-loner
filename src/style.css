@@ -1800,3 +1800,20 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .wk-hero.wide.ev-banner { aspect-ratio: 3.5 / 1; margin-bottom: 8px; }
 .vd-n { display: grid; gap: 2px; justify-items: center; }
 .ab.later img { opacity: .3; filter: grayscale(1); }
+
+/* a short phone (up to 780 px tall): a sheet takes the whole height above the menu, with tighter spacing, so it fits without scrolling */
+@media (max-height: 780px) {
+  .sheet { max-height: calc(100% - 4px); } .sheet-hero { height: calc(100% - 4px); }
+  .sheet-h { padding: 6px 16px 4px; }
+  .sheet-b, .sheet-hero .sheet-b { gap: 8px; padding-block: 8px 6px; }
+  .sheet-stick, .sheet-social .sheet-stick { top: -8px; margin-top: -8px; padding-block: 8px 4px; }
+  .sheet-b .tabbar { margin-block: 0; } .sheet-b .tabbar button { min-height: 36px; }
+  .sheet-map .map svg[aria-label="World map"] { max-height: 400px; }
+  .sheet-hero .sheet-b, .sheet-npc .sheet-b, .sheet-quests .sheet-b { gap: 6px; }
+  .wk-feature .wk-art, .wk-feature .wk-emb { aspect-ratio: 3.6 / 1; } .wk-days, .wk-feature { margin-bottom: 4px; } .wk-rows .wk-row { padding-block: 5px; }
+  .jr-tile { min-height: 86px; padding-block: 4px; }
+}
+@media (max-height: 660px) {
+  .sheet-b, .sheet-hero .sheet-b { padding-block: 6px 4px; } .sheet-stick, .sheet-social .sheet-stick { top: -6px; margin-top: -6px; padding-block: 6px 4px; }
+  .sheet-hero .sheet-b, .sheet-npc .sheet-b, .sheet-quests .sheet-b, .sheet-quests .sheet-b .list { gap: 4px; }
+}

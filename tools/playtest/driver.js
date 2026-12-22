@@ -16,6 +16,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const DIST = process.env.PT_DIST || path.join(ROOT, 'dist');
 const PORT = +process.env.PT_PORT || 8781;
 const CDP_PORT = +process.env.PT_CDP || 9335;
+const HEIGHT = +process.env.PT_HEIGHT || 812, WIDTH = +process.env.PT_WIDTH || 375; // PT_HEIGHT=667: a short phone
 const CHROME = process.env.PT_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json', '.woff2': 'font/woff2' };
@@ -58,7 +59,7 @@ async function launch() {
     if (d.method === 'Runtime.exceptionThrown') events.push('exception: ' + ((d.params.exceptionDetails.exception || {}).description || d.params.exceptionDetails.text).slice(0, 300));
   });
   await send('Page.enable'); await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE.hook });
 }
@@ -151,7 +152,7 @@ async function check() {
 }
 
 async function shot(scale = 0.5, file) {
-  const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 375, height: 812, scale } });
+  const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale } });
   const out = file || path.join(os.tmpdir(), `playtest-${Date.now()}.png`);
   fs.writeFileSync(out, Buffer.from(r.result.data, 'base64'));
   log(`shot ${out}`);
