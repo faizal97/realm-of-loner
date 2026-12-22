@@ -204,3 +204,13 @@ test('the Mentor Quartermaster: a tap shows the good, only Buy spends Marks', ()
   assert.match(src, /x\.buy\(\)/); assert.match(src, /onclick: \(\) => card\(x\)/);
   assert.match(src, /lookLabel/); // names beyond your level stay hidden
 });
+
+// the Hero sheet is opened all the time: its long lists wait one tap away, and nothing that was there is lost
+test('the Hero sheet: Character, Abilities and Journey keep their long lists one tap away', () => {
+  const ch = fnSrc('heroCharacter'), ab = fnSrc('heroAbilities'), jr = fnSrc('journeyOverview');
+  for (const f of ['openWardrobe', 'mountDialog', 'wornEffects', 'heroRecord', 'lockWorn']) assert.match(ch, new RegExp(f));
+  assert.doesNotMatch(ch, /F\.desc\(/);
+  for (const w of ['Torn debt notes', 'Played', 'Kills', 'Deaths', 'Renown', 'Rested']) assert.match(fnSrc('heroRecord'), new RegExp(w));
+  assert.match(ab, /RC\.text\.map/); assert.match(ab, /'locked'/);
+  assert.match(jr, /openNow/); assert.doesNotMatch(jr, /\.\.\.rows/);
+});

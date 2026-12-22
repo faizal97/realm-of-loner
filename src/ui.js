@@ -3669,14 +3669,14 @@
   }
   // Journey overview (v10.5): facts only, never advice (docs/design-mindset.md). "Open to you" lists what exists for you
   // right now; "Progress" shows how far you are, in bounded numbers. Each row opens the screen it is about.
-  function journeyOverview(b) {
+  function journeyRows() {
     const S = G.S, P = S.player, region = (D.PLACES[P.place] || {}).region, cap = D.LEVEL_CAP;
     const rows = [], add = (ic, title, sub, fn) => rows.push(h(fn ? 'button' : 'div', { class: 'row', onclick: fn || null }, h('div', { class: 'ic' }, img(art('icon', ic))), h('div', { class: 't' }, h('b', null, title), sub ? h('small', { style: { whiteSpace: 'normal' } }, sub) : null)));
     // quests: here, in your log, ready to hand in
     const here = Object.keys(D.QUESTS).filter((q) => { const Q = D.QUESTS[q]; if (G.questState(q) !== 'available' || P.level - Q.lvl > 5) return false; const pl = Object.values(D.PLACES).find((x) => (x.npcs || []).includes(Q.giver)); return pl && pl.region === region; }).length;
     const log = Object.keys(P.quests).length, ready = Object.keys(P.quests).filter((q) => G.questState(q) === 'complete').length;
     add('journal', `${log} quest${log === 1 ? '' : 's'} in your log${ready ? `, ${ready} ready to hand in` : ''}`, `${here} more to pick up in ${D.REGIONS[region] ? D.REGIONS[region].name : 'this zone'} at your level`, () => { closeSheet(); openQuests(); });
-    const tp = G.talentPoints(); if (tp.free) add('journal', `${tp.free} talent point${tp.free === 1 ? '' : 's'} to spend`, 'Hero → Abilities → Talents', () => { ui.heroTab = 'abil'; ui.sheetFn(); });
+    const tp = G.talentPoints(); if (tp.free) add('journal', `${tp.free} talent point${tp.free === 1 ? '' : 's'} to spend`, 'Hero → Abilities → Talents', () => openHero('abil'));
     const acts = Object.keys(D.ACTIVITIES).filter((k) => { const A = D.ACTIVITIES[k]; return !A.needQuest && P.level >= A.minLvl && P.level <= A.maxLvl && G.activityBlock(k) !== 'hidden'; });
     const dg = acts.filter((k) => D.ACTIVITIES[k].dungeon && (D.ACTIVITIES[k].size || 5) <= 5), rd = acts.filter((k) => (D.ACTIVITIES[k].size || 5) > 5), wa = acts.filter((k) => !D.ACTIVITIES[k].dungeon);
     if (dg.length || rd.length || wa.length) add('hearthstone', [dg.length ? `${dg.length} dungeon${dg.length > 1 ? 's' : ''}` : '', rd.length ? `${rd.length} raid${rd.length > 1 ? 's' : ''}` : '', wa.length ? `${wa.length} Wanted` : ''].filter(Boolean).join(', ') + ' at your level', dg.concat(rd, wa).slice(0, 3).map((k) => D.ACTIVITIES[k].name).join(', ') + (dg.length + rd.length + wa.length > 3 ? ', ...' : ''), () => { closeSheet(); openSocial('group'); });
@@ -3694,32 +3694,38 @@
     // the next thing that opens with a level
     const nexts = [[D.TALENT_START, 'Talents'], [D.RIDING.lvl, 'Riding'], [cap, 'Trials, raids and gear upgrades']].filter(([l]) => P.level < l).sort((x, y) => x[0] - y[0]);
     if (nexts.length) add('journal', `Next at level ${nexts[0][0]}: ${nexts[0][1]}`, null, null);
-    b.append(h('div', { class: 'sec-h' }, 'Open to you now', h('small', null, 'tap one to go there')), h('div', { class: 'list' }, ...rows));
+    return rows;
+  }
+  const openNow = () => openSheet('opennow', 'Open to you now', 'Tap one to go there', (b) => b.append(h('div', { class: 'list' }, ...journeyRows())));
+  function journeyOverview(b) {
+    const P = G.S.player, cap = D.LEVEL_CAP, rows = journeyRows();
+    b.append(h('button', { class: 'row nav', onclick: openNow }, h('div', { class: 'ic' }, img(art('icon', 'journal'))), h('div', { class: 't' }, h('b', null, 'Open to you now'), h('small', null, 'Quests, dungeons, raids and events')), h('div', { class: 'r' }, h('b', { class: 'tnum' }, rows.length), h('span', { class: 'nav-arr' }, '›'))));
     // progress: bounded numbers only, and only what no row below already shows (level is in the sheet's title)
-    const prog = [], pr = (label, a, n) => prog.push(h('div', { class: 'ai-row' }, h('span', null, label), h('b', { class: 'tnum' }, n != null ? `${a}/${n}` : a)));
+    const prog = [], pr = (label, a, n) => prog.push([label, n != null ? `${a}/${n}` : a]);
     const cx = P.codex || {}, dAll = Object.keys(D.ACTIVITIES).filter((k) => D.ACTIVITIES[k].dungeon && (D.ACTIVITIES[k].size || 5) <= 5 && G.activityBlock(k) !== 'hidden'), rAll = Object.keys(D.ACTIVITIES).filter((k) => (D.ACTIVITIES[k].size || 5) > 5 && G.activityBlock(k) !== 'hidden');
-    pr('Dungeons cleared', dAll.filter((k) => cx[k] && cx[k].clears).length, dAll.length);
-    if (rAll.length) pr('Raids cleared', rAll.filter((k) => cx[k] && cx[k].clears).length, rAll.length);
+    pr('Dungeons', dAll.filter((k) => cx[k] && cx[k].clears).length, dAll.length);
+    if (rAll.length) pr('Raids', rAll.filter((k) => cx[k] && cx[k].clears).length, rAll.length);
     if (P.level >= cap) {
-      if (P.trials) pr('Best Trial beaten in time', P.trials.bestEver ? `Trial ${P.trials.bestEver}` : 'Not yet');
+      if (P.trials) pr('Best Trial', P.trials.bestEver || 'None');
     }
-    if (P.level >= cap || G.account().marks) prog.push(h('button', { class: 'ai-row', style: { width: '100%', textAlign: 'left' }, onclick: marksHelp }, h('span', null, 'Mentor Marks ⓘ'), h('b', { class: 'tnum' }, String(G.account().marks)))); // #598: tap for what they are
-    b.append(h('div', { class: 'sec-h' }, 'Progress'), h('div', { class: 'ai-box' }, ...prog));
+    const facts = factLine(...prog); // cleared dungeons and raids, the best Trial beaten in time
+    if (P.level >= cap || G.account().marks) facts.append(h('button', { class: 'jr-marks', onclick: marksHelp }, h('small', null, 'Marks ⓘ'), h('b', { class: 'tnum' }, String(G.account().marks)))); // #598: tap for what they are
+    b.append(facts);
     // the story and collections: one row each, with its count; each opens its own screen, so this list stays short
     // however many Legends, titles, looks or scenes later updates add
-    // v10.21: a tile each (its icon, name, count and one line), two a row, like a codex's shelves
+    // v10.21: a tile each, three a row: its icon, name and count; what it is waits on its own screen
     const fac = G.myFaction() === 'horde' ? 'horde' : 'alliance', live = (G.liveEvents && G.liveEvents()[0]) || 'longnight';
     const ICON = { 'Lore Journal': 'journal', Theater: 'starfall', Legends: 'legend_bromli', 'This week': 'honor_banner_' + fac, Events: 'event_' + live, Companions: 'claw', Titles: 'seal_command', "Season's Finest": 'judgement', Trophies: 'trialsworn_hourglass', Effects: 'spellbreak', Looks: 'mirror_image', 'War Mode': 'honor_tabard_' + fac };
     const nav = (title, sub, right, fn, dot) => h('button', { class: 'jr-tile', onclick: fn, 'aria-label': `${title}${right ? ', ' + right : ''}${sub ? '. ' + sub : ''}` },
       h('span', { class: 'jr-ic' }, img(art('icon', ICON[title] || 'journal')), dot ? h('span', { class: 'tab-dot' }) : null),
-      h('span', { class: 'jr-t' }, h('b', null, title), right ? h('span', { class: 'jr-n tnum' }, right) : null), sub ? h('small', null, sub) : null);
+      h('b', null, title), h('span', { class: 'jr-n tnum' }, right || 'Open'));
     const nNew = loreUnread(), list = h('div', { class: 'jr-tiles' });
     list.append(nav('Lore Journal', 'What you have learned about Caldreth', nNew ? `${nNew} new` : '', () => openLore(), nNew > 0));
     if (window.CS) { const un = CS.unlocked(), chs = CS.CHAPTERS.filter((c) => !c.faction || c.faction === G.myFaction()); list.append(nav('Theater', 'Replay the story chapters you have reached', `${chs.filter((c) => un.has(c.id)).length}/${chs.length}`, () => openTheater())); }
     const LK = Object.keys(D.LEGENDS || {});
     if (LK.length) { const done = LK.filter((k) => G.legendUnlocked(k)).length, going = LK.filter((k) => !G.legendUnlocked(k) && legendStarted(k)).length; list.append(nav('Legends', going ? `${going} stor${going === 1 ? 'y' : 'ies'} in progress` : 'Characters with their own story, who then join your groups', `${done}/${LK.length}`, () => openLegends())); }
     const tOwn = D.TITLES.filter(G.titleUnlocked).length, tNow = P.title && D.TITLES.find((t) => t.id === P.title);
-    { const wk = G.weekBanners(), seen = weekSeen(); list.append(nav('This week', wk.map((x) => x.title).join(', '), '', () => openThisWeek(), wk.some((x) => !seen.has(x.id)))); } // #541
+    { const wk = G.weekBanners(), seen = weekSeen(); list.append(nav('This week', wk.map((x) => x.title).join(', '), `${wk.length} on`, () => openThisWeek(), wk.some((x) => !seen.has(x.id)))); } // #541
     if (D.EVENTS) { const on = G.liveEvents(); list.append(nav('Events', on.length ? `${on.map((k) => D.EVENTS[k].name).join(', ')} is on: ${lwEndsText(on[0]).toLowerCase()}` : (() => { const k = Object.keys(D.EVENTS).sort((a, b) => G.eventNext(a) - G.eventNext(b))[0]; return `${D.EVENTS[k].name} returns ${dayName(G.eventNext(k))}`; })(), on.length ? 'On now' : '', () => openEvents(), on.length > 0)); }
     if (D.COMPANIONS) list.append(nav('Companions', G.S.player.companion ? 'With you: ' + D.COMPANIONS[G.S.player.companion].name : 'Small friends that follow you', `${G.companions().length}/${Object.keys(D.COMPANIONS).length}`, () => openCompanions()));
     list.append(nav('Titles', tNow ? 'Wearing: ' + G.titleName(tNow, P.name) : 'No title worn', `${tOwn}/${titlesForMe().length}`, () => openTitles()));
@@ -3728,7 +3734,7 @@
     { const own = effectsOwned(); list.append(nav('Effects', 'Every item effect: which you own, and where the rest drop', `${Object.keys(D.EFFECTS).filter((k) => own.has(k)).length}/${Object.keys(D.EFFECTS).length}`, () => openEffects())); }
     if (G.WARDROBE_PLACES) { let got = 0, all = 0; for (const pl of G.WARDROBE_PLACES) { const w = G.wardrobeAll(pl); all += w.length; got += w.filter((o) => o.have).length; } list.append(nav('Looks', 'The wardrobe, shared by all your characters', `${got}/${all}`, () => openWardrobe())); }
     list.append(nav('War Mode', P.level < 6 ? 'Enemy players show up from level 6' : `Honor ${G.pvpStats().honor.toLocaleString('en-US')}`, G.S.flags.warMode ? 'On' : 'Off', () => openWarMode()));
-    b.append(h('div', { class: 'sec-h' }, 'Story and collections'), list);
+    b.append(list);
   }
   const legendStarted = (key) => { const P = G.S.player; return Object.keys(P.done).concat(Object.keys(P.quests)).some((q) => D.QUESTS[q] && D.QUESTS[q].legend === key); };
   // Legends (v10): story, credit, and whether they join your groups
@@ -4515,7 +4521,7 @@
         h('p', { class: 'ai-note' }, P.level < 6 ? 'Enemy players start showing up from level 6.' : 'Enemy players appear now and then. Capitals and starting valleys are safe. Honor unlocks PvP titles.'));
     });
   }
-  // ---- Hero → Abilities (v10.21): three tiles for what you build, then every ability as an icon; tap for the details
+  // ---- Hero → Abilities (v10.21): three buttons for what you build, then every ability as an icon; tap for the details
   function abilDialog(id, extra) {
     const ab = D.ABILITIES[id], t = abilityText(id);
     showDialog([h('button', { class: 'x-close', 'aria-label': 'Close', onclick: () => closeDialog() }, '×'),
@@ -4524,32 +4530,26 @@
   }
   function heroAbilities(b, P, tp) {
     const profs = G.knownProfIds();
-    const tile = (ic, title, sub, fn, loud) => h('button', { class: 'ab-tile' + (loud ? ' loud' : ''), onclick: fn }, img(art('icon', ic)), h('b', null, title), h('small', null, sub));
+    const tile = (title, sub, fn, loud) => h('button', { class: 'ab-tile' + (loud ? ' loud' : ''), onclick: fn }, h('b', null, title), h('small', null, sub));
     b.append(h('div', { class: 'ab-tiles' },
-      tile('seal_command', 'Talents', P.level < D.TALENT_START ? `from level ${D.TALENT_START}` : tp.free ? `${tp.free} to spend` : `${tp.spent} spent`, () => openTalents(), tp.free > 0 && P.level >= D.TALENT_START),
-      tile(profs.length ? 'prof_' + profs[0] : 'prof_blacksmithing', 'Professions', profs.length ? profs.map((k) => `${D.PROFESSIONS[k].name} ${G.profs()[k].skill}`).join(', ') : 'learn in a city', () => openProfessions()),
-      tile('hearthstone', 'Action bar', 'arrange', () => openBarEditor())));
+      tile('Talents', P.level < D.TALENT_START ? `from level ${D.TALENT_START}` : tp.free ? `${tp.free} to spend` : `${tp.spent} spent`, () => openTalents(), tp.free > 0 && P.level >= D.TALENT_START),
+      tile('Professions', profs.length ? profs.map((k) => `${D.PROFESSIONS[k].name} ${G.profs()[k].skill}`).join(', ') : 'learn in a city', () => openProfessions()),
+      tile('Action bar', 'arrange', () => openBarEditor())));
+    // one grid: what you know, your race's own ability, then what is still to come with its level
     const grid = h('div', { class: 'ab-grid' }), later = [];
     const cell = (id, cls, badge, fn) => h('button', { class: 'ab-cell' + (cls ? ' ' + cls : ''), onclick: fn }, h('span', { class: 'ab-ic' }, img(abIcon(id)), badge ? h('em', null, badge) : null), h('b', null, D.ABILITIES[id].name));
-    let n = 0;
-    for (const id of D.CLASSES[P.cls].abilities) {
+    const all = D.CLASSES[P.cls].abilities; let n = 0;
+    for (const id of all) {
       const ab = D.ABILITIES[id];
       if (ab.lvl > P.level) { later.push(id); continue; }
-      n++;
       if (!G.learned(id)) { const lq = D.QUESTS[ab.learn], gv = lq && D.NPCS[lq.giver], at = gv && G.nearestNpc(lq.giver); // a tap says who teaches it, and goes there
         grid.append(cell(id, 'dim', 'Learn', () => abilDialog(id, h('div', null, h('p', { class: 'ai-note' }, gv ? `Learn it from ${gv.name}${at ? ', ' + D.PLACES[at.place].name : ''}.` : 'Learn it from a quest.'), at ? h('button', { class: 'btn wide', onclick: () => { closeDialog(); goToNpc(lq.giver); } }, 'Go there') : null)))); continue; }
-      grid.append(cell(id, '', null, () => abilDialog(id)));
+      n++; grid.append(cell(id, '', null, () => abilDialog(id)));
     }
-    b.append(h('div', { class: 'sec-h' }, 'Abilities', h('small', null, `${n} · tap one for what it does`)), grid);
-    if (later.length) { const lg = h('div', { class: 'ab-grid later' });
-      for (const id of later.slice(0, 8)) lg.append(cell(id, 'locked', String(D.ABILITIES[id].lvl), () => abilDialog(id)));
-      b.append(h('div', { class: 'sec-h' }, 'Coming up', h('small', null, later.length > 8 ? `the next 8 of ${later.length} · the number is the level` : 'the number is the level')), lg); }
-    const RC = D.RACIALS[P.race || 'human'];
-    if (RC) {
-      const rg = h('div', { class: 'ab-grid' }); rg.append(cell(RC.active, '', null, () => abilDialog(RC.active)));
-      b.append(h('div', { class: 'sec-h' }, 'Racial traits', h('small', null, (D.RACES[P.race || 'human'] || {}).name)), rg,
-        h('div', { class: 'list' }, ...RC.text.map((tx) => h('div', { class: 'row', style: { minHeight: '36px' } }, h('div', { class: 'ic' }, '•'), h('div', { class: 't' }, h('b', { style: { fontWeight: 600 } }, tx)), h('div', { class: 'r' }, 'Passive')))));
-    }
+    const RC = D.RACIALS[P.race || 'human'], race = (D.RACES[P.race || 'human'] || {}).name;
+    if (RC) grid.append(cell(RC.active, '', race, () => abilDialog(RC.active, h('div', { class: 'ai-box' }, ...RC.text.map((tx) => h('div', { class: 'ai-row' }, h('span', null, `${race} · passive`), h('b', null, tx)))))));
+    for (const id of later) grid.append(cell(id, 'locked', `Lv ${D.ABILITIES[id].lvl}`, () => abilDialog(id)));
+    b.append(h('div', { class: 'sec-h' }, 'Abilities', h('small', null, `Learned: ${n}/${all.length} · tap one for what it does`)), grid);
   }
   // ---- Hero → Character (v10.21): your gear around you, as worn, then what it adds up to
   const DOLL_L = ['chest', 'wrist', 'hands', 'waist'], DOLL_R = ['legs', 'feet', 'back', 'finger'], DOLL_B = ['weapon', 'ranged'];
@@ -4569,48 +4569,48 @@
     const cap = P.level >= D.LEVEL_CAP, avg = avgItemPower(P), better = new Set((P.bags || []).filter((it) => it && D.GEAR_SLOTS.includes(it.slot) && G.isUpgrade(it)).map((it) => it.slot));
     const col = (slots) => h('div', { class: 'doll-col' }, ...slots.map((s) => dollSlot(s, P, cap, better.has(s))));
     const pl = D.PLACES[P.place], res = D.CLASSES[P.cls].resource, resName = res === 'mana' ? 'Mana' : res === 'rage' ? 'Rage' : 'Energy';
-    // the paper doll: four slots each side of you, standing where you are; the weapons below
+    // the paper doll: four slots each side of you, standing where you are; the weapons at your feet with your Item Power between
     b.append(h('div', { class: 'doll' }, stageEl(pl, looks(P)), col(DOLL_L), col(DOLL_R),
-      h('div', { class: 'doll-head' }, cap && avg != null
-        ? h('button', { class: 'doll-power', 'aria-label': `Item Power ${avg}. About Item Power`, onclick: () => toast(ITEM_POWER_HELP, true) }, h('small', null, 'Item Power ⓘ'), h('b', { class: 'tnum' }, avg))
-        : h('div', { class: 'doll-power' }, h('small', null, `Experience to level ${P.level + 1}`), h('b', { class: 'tnum' }, `${Math.floor(100 * P.xp / need)}%`), h('span', { class: 'doll-xp', role: 'progressbar', 'aria-label': `Experience ${P.xp}/${need}` }, h('i', { style: { width: Math.floor(100 * P.xp / need) + '%' } })))),
-      h('div', { class: 'doll-bottom' }, ...DOLL_B.map((s) => dollSlot(s, P, cap, better.has(s))))));
-    b.append(h('p', { class: 'ai-note doll-note' }, better.size ? '▲ A better item for that slot is in your bags. Tap a slot to inspect it.' : cap ? 'The number on a slot is its Item Power. Tap a slot to inspect it.' : 'Tap a slot to inspect it.'));
-    const lockable = D.GEAR_SLOTS.some((s) => P.equip[s] && !P.equip[s].lock); // one tap locks a whole set (#557)
-    b.append(h('div', { class: 'btn-row' }, lockable ? h('button', { class: 'btn alt', onclick: () => { const n = G.lockWorn(); toast(`Locked ${n} worn item${n === 1 ? '' : 's'}.`); ui.sheetFn(); } }, 'Lock worn gear') : null, h('button', { class: 'btn alt', onclick: () => openWardrobe() }, 'Wardrobe')));
-    // role (what upgrade arrows judge by, #598) and mount: one row each
-    const roles = G.roles(), busy = G.S.queue ? 'leave the queue to change it' : G.S.run ? 'change it after this run' : null, rr = h('div', { class: 'chips' });
-    for (const r of roles) rr.append(roles.length > 1 ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), disabled: !!busy, onclick: () => { G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r) : h('span', { class: 'chip gold' }, ROLE_NAME[r] || r));
-    b.append(h('div', { class: 'sec-h' }, 'Role', h('small', null, roles.length > 1 && busy ? busy : 'upgrade arrows judge gear for it')), rr);
-    if (P.riding) b.append(h('div', { class: 'list' }, h('button', { class: 'row nav', onclick: mountDialog },
-      h('div', { class: 'ic' }, P.mount ? img(art('icon', 'mount_' + P.mount)) : img(art('icon', 'journal'))),
-      h('div', { class: 't' }, h('b', null, P.mount ? D.MOUNTS[P.mount].name : 'On foot'), h('small', null, P.mount ? `Mount · roads ${Math.round((1 - G.rideSpeed()) * 100)}% faster` : `Mount · ${(P.mounts || []).length} to choose from`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')))));
-    // stats: the ones your role's upgrades value most are marked
+      h('div', { class: 'doll-bottom' }, dollSlot(DOLL_B[0], P, cap, better.has(DOLL_B[0])), cap && avg != null
+        ? h('button', { class: 'doll-power', 'aria-label': `Item Power ${avg}. About Item Power`, onclick: () => showDialog([h('h3', null, 'Item Power'), h('p', null, ITEM_POWER_HELP), h('p', null, 'The number on a slot is that item’s own. ▲ on a slot: a better item is in your bags.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true) }, h('small', null, 'Item Power ⓘ'), h('b', { class: 'tnum' }, avg))
+        : h('div', { class: 'doll-power' }, h('small', null, `To level ${P.level + 1}`), h('b', { class: 'tnum' }, `${Math.floor(100 * P.xp / need)}%`), h('span', { class: 'doll-xp', role: 'progressbar', 'aria-label': `Experience ${P.xp}/${need}` }, h('i', { style: { width: Math.floor(100 * P.xp / need) + '%' } }))),
+        dollSlot(DOLL_B[1], P, cap, better.has(DOLL_B[1])))));
+    // role: what upgrade arrows judge by (#598)
     const w = G.statWeights(P.cls, G.role()), key = (k) => (w[k] || 0) >= 1.4, row = (label, val, k) => h('div', { class: k && key(k) ? 'key' : '' }, h('span', null, label), h('b', { class: 'tnum' }, val));
+    const roles = G.roles(), busy = roles.length > 1 && (G.S.queue ? 'Leave the queue to change it' : G.S.run ? 'Change it after this run' : null), rr = h('div', { class: 'so-line hc-role' }, 'Role');
+    for (const r of roles) rr.append(roles.length > 1 ? h('button', { class: 'chip' + (G.role() === r ? ' gold' : ''), onclick: () => { if (busy) return toast(busy + '.'); G.setRole(r); ui.sheetFn(); } }, ROLE_NAME[r] || r) : h('span', { class: 'chip gold' }, ROLE_NAME[r] || r));
+    rr.append(h('button', { class: 'sec-i', 'aria-label': 'About your role', onclick: () => showDialog([h('h3', null, 'Role'), h('p', null, 'The green ▲ on an item means an upgrade for this role.'), h('p', null, '◆ marks the stats this role values most.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true) }, 'ⓘ'));
+    b.append(rr);
     const caster = (w.sp || 0) > 0 && (w.sp || 0) >= (w.dps || 0) / 3;
-    b.append(h('div', { class: 'sec-h' }, 'Stats', h('small', null, `◆ most valued for ${(ROLE_NAME[G.role()] || G.role()).toLowerCase()}`)),
-      h('div', { class: 'stats hero-vitals' }, row('Health', v.maxHp), row(resName, Math.round(v.maxRes))),
-      h('div', { class: 'stats hero-stats' }, row('Strength', st.str, 'str'), row('Agility', st.agi, 'agi'), row('Stamina', st.sta, 'sta'), row('Intellect', st.int, 'int'), row('Spirit', st.spi, 'spi'), row('Armor', st.armor),
+    b.append(h('div', { class: 'stats hero-stats' }, row('Health', v.maxHp), row(resName, Math.round(v.maxRes)), row('Strength', st.str, 'str'), row('Agility', st.agi, 'agi'), row('Stamina', st.sta, 'sta'), row('Intellect', st.int, 'int'), row('Spirit', st.spi, 'spi'), row('Armor', st.armor),
         caster ? row('Spell Power', st.sp, 'sp') : row('Attack Power', Math.round(st.apTotal)), caster && st.apTotal > 0 && (w.dps || 0) >= 1 ? row('Attack Power', Math.round(st.apTotal)) : !caster && st.sp > 0 ? row('Spell Power', st.sp, 'sp') : null,
         row('Crit', st.crit.toFixed(1) + '%'), row('Dodge', st.dodgeTotal.toFixed(1) + '%')));
-    // the Effects you wear (#23, design §3): each counts once, from its strongest copy; only shown when you wear one
-    const fx = E.itemEffects(P), keys = Object.keys(fx).filter((k) => D.EFFECTS[k]);
-    if (keys.length) {
-      const list = h('div', { class: 'list' }); // full-width rows: an effect's rule is a sentence, not a name
-      for (const k of keys) {
+    // the rest is one tap away, a button each, so the page stays one screen
+    const fx = Object.keys(E.itemEffects(P)).filter((k) => D.EFFECTS[k]), lockable = D.GEAR_SLOTS.some((sl) => P.equip[sl] && !P.equip[sl].lock); // one tap locks a whole set (#557)
+    const act = (label, fn) => h('button', { class: 'btn alt', onclick: fn }, label);
+    b.append(h('div', { class: 'hc-acts' }, act('Wardrobe', () => openWardrobe()), P.riding ? act('Mount', mountDialog) : null, fx.length ? act(`Effects ${fx.length}`, wornEffects) : null,
+      lockable ? act('Lock gear', () => { const n = G.lockWorn(); toast(`Locked ${n} worn item${n === 1 ? '' : 's'}.`); ui.sheetFn(); }) : null, act('Record', () => heroRecord(need))));
+  }
+  // the Effects you wear (#23, design §3): each counts once, from its strongest copy
+  function wornEffects() {
+    openSheet('worneffects', 'Effects', 'From the gear you wear', (b) => {
+      const P = G.S.player, fx = E.itemEffects(P), list = h('div', { class: 'list' }); // full-width rows: an effect's rule is a sentence, not a name
+      for (const k of Object.keys(fx).filter((x) => D.EFFECTS[x])) {
         const F = D.EFFECTS[k], e = fx[k], on = D.GEAR_SLOTS.map((sl) => P.equip[sl]).filter((x) => x && x.effect === k), src = on.find((x) => x.name === e.item) || on[0];
         list.append(h('button', { class: 'row', onclick: () => src && showItem(src) },
           h('div', { class: 'ic' }, img(art('icon', F.icon))),
           h('div', { class: 't' }, h('b', { class: 'eff' }, F.name), h('small', { style: { whiteSpace: 'normal' } }, F.desc(e.lvl, e.f)), h('small', { style: { whiteSpace: 'normal' } }, on.length > 1 ? `From ${e.item} · on ${on.length} items, it counts once` : `From ${e.item}`)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›'))));
       }
-      b.append(h('div', { class: 'sec-h' }, 'Effects', h('small', null, keys.length === 1 ? '1 effect' : `${keys.length} effects`)), list);
-    }
-    // the record: progress and counters, apart from the stats
-    b.append(h('div', { class: 'sec-h' }, 'Record'), h('div', { class: 'stats' },
-      cap ? null : row('Experience', `${P.xp}/${need}`), cap ? null : row('Rested', Math.round(P.rested)),
-      h('div', null, h('span', null, 'Money'), h('b', { html: moneyHtml(P.money) })),
-      D.PREPATCH && D.PREPATCH.live ? row('Torn debt notes', G.debtNotesText()) : null,
-      row('Played', fmtTime(P.played * 1000)), row('Kills', P.kills), row('Deaths', P.deaths), G.renown() ? row('Renown', G.renown()) : null)); // #504
+      b.append(list);
+    });
+  }
+  // the record: progress and counters, apart from the stats
+  function heroRecord(need) {
+    const P = G.S.player, cap = P.level >= D.LEVEL_CAP, row = (l, val) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', { class: 'tnum' }, val));
+    showDialog([h('h3', null, 'Record'), h('div', { class: 'ai-box' }, cap ? null : row('Experience', `${P.xp}/${need}`), cap ? null : row('Rested', Math.round(P.rested)),
+      h('div', { class: 'ai-row' }, h('span', null, 'Money'), h('b', { html: moneyHtml(P.money) })), D.PREPATCH && D.PREPATCH.live ? row('Torn debt notes', G.debtNotesText()) : null,
+      row('Played', fmtTime(P.played * 1000)), row('Kills', P.kills), row('Deaths', P.deaths), G.renown() ? row('Renown', G.renown()) : null), // #504
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true);
   }
   // the mount and its tint, picked in a dialog so the sheet stays short however many mounts you own
   function mountDialog() {
