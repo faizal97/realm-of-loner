@@ -1772,7 +1772,7 @@
   // a box per member, the same in a fight (C) and between pulls, so nothing moves when a pull ends. Between pulls it has
   // mana and a ✓ once they are ready to pull (#159, #577); after the run only the names, a tap away from their card
   function runBoxes(C) {
-    const heals = G.healsAllies(), R = G.S.run, rest = !C && R.phase === 'rest', over = !C && !rest, box = h('div', { class: 'pgrid' + (over ? ' names' : '') });
+    const heals = G.healsAllies(), R = G.S.run, rest = !C && R.phase === 'rest', over = !C && !rest, box = h('div', { class: 'rgrid' + (over ? ' names' : '') });
     runMembers().forEach((m, i) => {
       if (R.phase === 'done' && (m.me || m.gone)) return;
       const u = C && C.allies.find((x) => (m.me ? x.kind === 'player' : x.memberRef === m.char)), pick = heals && !over;

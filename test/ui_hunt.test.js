@@ -180,3 +180,10 @@ test('no HUD zone line pairs two names that differ only by a compass word, and t
   assert.strictEqual(zoneLine(D.PLACES.chillwind_camp), 'West Rotmoor · Rotmoor');
   assert.match(src, />Rotmoor · contested</, 'the region map says Rotmoor too');
 });
+
+// the raid's member boxes and the town's people tiles once shared a class: the later rule cut the town's names to "Innkeep…"
+test('a run\'s member boxes and the town\'s people tiles have their own grids', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../src/style.css'), 'utf8');
+  assert.strictEqual((css.match(/^\.pgrid \{/gm) || []).length, 1); assert.strictEqual((css.match(/^\.rgrid \{/gm) || []).length, 1);
+  assert.match(fnSrc('runBoxes'), /class: 'rgrid'/);
+});
