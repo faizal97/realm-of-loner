@@ -1746,3 +1746,15 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .sheet-social .gf-queue { min-height: 36px; padding: 0 0 0 10px; } .sheet-social .gf-queue .chip { min-height: 34px; padding: 2px 12px; } .sheet-social .gf-queue span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .so-row .chip.gf-busy { display: none; } /* the line at the top names the queue you are in; the row keeps its name */
 .sheet-social .sec-h { margin-top: 6px; }
+
+/* ---------- the Mentor Quartermaster: goods in a grid, the price under each */
+.tabbar.qm-tabs { margin: 0; } .tabbar.qm-tabs button { font-size: 12px; padding-inline: 0; }
+.qm-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.qm-cell { display: grid; gap: 4px; justify-items: center; padding: 0; border: 0; background: none; color: var(--text); font: 700 13px/1.2 var(--body); }
+.qm-cell .slot { display: block; width: 100%; box-sizing: border-box; }
+.slot.qb5 { box-shadow: 0 0 0 2px #ff8000, inset 0 0 8px rgba(255,128,0,.3); }
+.qm-price { color: var(--gold); white-space: nowrap; } .qm-price.short { color: var(--muted); } .qm-price.off { color: #5fd46a; } .qm-own { color: var(--muted); font-size: 12px; }
+/* a slot's tick is not the character strip's portrait frame, which is also .pick */
+.slot .pick { inset: 2px auto auto 4px; width: auto; height: auto; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.qm-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; } .qm-pick .chip { padding: 4px; font-size: 13px; line-height: 1.2; text-align: center; }
+.qm-pic { display: flex; justify-content: center; } .qm-pic img { width: 150px; height: 150px; object-fit: contain; }

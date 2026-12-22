@@ -2671,7 +2671,7 @@
       t.append(h('div', { style: { color: '#ffd100' } }, `${SET.name} (${worn}/${SET.pieces})`), h('div', { class: worn >= SET.mask ? 'gr' : 'dim' }, `(${SET.mask}) Set: you wear the Grey Hood mask.`));
     }
     if (it.look || base.look) t.append(h('div', { style: { color: '#ff80ff' } }, 'Appearance: shows on your character'));
-    if ((it.source || base.source) && (!who || B.itemTellable(it.id, G.S.player.level))) t.append(h('div', { class: 'dim' }, (/^Quest/.test(it.source || base.source) ? '' : 'Drops from ') + (it.source || base.source))); // someone else's gear: only a place you may be told of (#303)
+    if ((it.source || base.source) && (!who || B.itemTellable(it.id, G.S.player.level))) t.append(h('div', { class: 'dim' }, (/^(Quest|Grows with you)/.test(it.source || base.source) ? '' : 'Drops from ') + (it.source || base.source))); // someone else's gear: only a place you may be told of (#303)
     if (it.sell && !it.noSell && it.slot !== 'quest') t.append(h('div', { class: 'dim', html: 'Sell Price: ' + moneyHtml(it.sell) }));
     const cmp = who ? null : compareBlock(it);
     if (cmp) t.append(cmp);
@@ -3218,13 +3218,65 @@
       questLeads(b);
     });
   }
+  // the Mentor Quartermaster: five short tabs, goods in a grid, and nothing is bought before its card says what it is
+  const QM_TABS = [['week', 'This week'], ['heir', 'Heirlooms'], ['looks', 'Looks'], ['mounts', 'Mounts'], ['renown', 'Renown']];
+  function mentorBlock(b) {
+    const acc = G.account(), P = G.S.player, tab = ui.qmTab || 'week', own = new Set(acc.looks || []), mine = new Set(P.mounts || []), T = window.TRIALS;
+    b.append(h('div', { class: 'so-line' }, h('span', null, 'Mentor Marks: ', h('b', { class: 'tnum' }, `${acc.marks} ✦`)),
+      h('button', { class: 'sec-i', 'aria-label': 'About Mentor Marks', onclick: () => showDialog([h('h3', null, 'Mentor Marks'), h('p', null, 'Shared by all your characters.'),
+        h('p', null, `Earned from the daily Roulette, Help Wanted, featured dungeons and raids, world bosses, Trials, guild runs, the Brawl${D.PREPATCH && D.PREPATCH.live ? ', torn debt notes' : ''} and rares.`), // every source, not two (#182)
+        h('p', null, 'They also upgrade level-60 blue and purple gear: tap the item, then Upgrade.'), h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back'))], true) }, 'ⓘ')));
+    b.append(h('div', { class: 'tabbar qm-tabs', role: 'tablist', style: { gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' } }, ...QM_TABS.map(([k, l]) => h('button', { class: tab === k ? 'on' : '', role: 'tab', 'aria-selected': String(tab === k), onclick: () => { ui.qmTab = k; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, l))));
+    // one good, whatever it is: { name, color, icon, tint, type, cost, was, have, block, pic, tip, buy, verb }
+    const price = (x) => x.have ? h('span', { class: 'qm-own' }, 'Owned') : h('span', { class: 'qm-price tnum' + (x.was ? ' off' : '') + (acc.marks < x.cost ? ' short' : '') }, `${x.cost} ✦`);
+    const pic = (x) => { const im = img(art('icon', x.icon)); if (x.tint) im.style.filter = `hue-rotate(${x.tint.rot}deg) saturate(${x.tint.sat}) brightness(${1 + x.tint.lit * 1.5})`; return im; };
+    const cell = (x) => h('button', { class: 'qm-cell', 'aria-label': `${x.name}, ${x.have ? 'owned' : x.cost + ' Mentor Marks'}`, onclick: () => card(x) }, h('span', { class: 'slot qb' + x.q }, pic(x), x.have ? h('span', { class: 'pick' }, '✓') : null), price(x));
+    const grid = (list) => h('div', { class: 'qm-grid' }, ...list.map(cell));
+    const row = (x) => h('button', { class: 'row so-row', onclick: () => card(x) }, h('div', { class: 'ic' }, pic(x)), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[x.q].color } }, x.name), h('small', null, x.type)), price(x));
+    const card = (x) => { const fact = (l, v) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', null, v)), need = x.cost - acc.marks, done = x.have && !x.again;
+      showDialog([x.tip || h('h3', { style: { color: D.QUALITY[x.q].color } }, x.name), x.pic ? h('div', { class: 'qm-pic' }, h('img', { src: x.pic, alt: '', draggable: 'false' })) : null, x.note ? h('p', { class: 'ai-note' }, x.note) : null,
+        h('div', { class: 'ai-box' }, x.tip ? null : fact('Type', x.type), x.have ? fact('Status', 'Owned') : fact('Price', x.was ? `${x.cost} ✦ (was ${x.was})` : `${x.cost} ✦`), x.have ? null : fact('You have', `${acc.marks} ✦`)),
+        h('div', { class: 'btn-row' }, done ? null : h('button', { class: 'btn' + (x.block || (!x.have && need > 0) ? ' why' : ''), disabled: !!x.block || (!x.have && need > 0), onclick: () => { closeDialog(); x.buy(); if (ui.sheetFn) ui.sheetFn(); } }, x.block || (x.have ? 'Take a copy' : need > 0 ? `Need ${need} more ✦` : 'Buy')), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true); };
+    const worn = (place, key) => art('hero', looks(Object.assign({}, P, { dyes: {}, wardrobe: Object.assign({}, P.wardrobe, { [place]: key }) })));
+    const all = G.qmLooks();
+    const lookGood = (L) => { const ref = 'look:' + L.place + ':' + L.key, have = own.has(L.place + ':' + L.key), c = G.qmPrice(L.cost, ref), lb = G.lookLabel(L.name, '', P.level, have), can = G.canUseItem(D.ITEMS[L.id], P.cls); // a name beyond your level stays hidden
+      return { name: lb.name, q: L.q, icon: L.icon, tint: D.QM_COLOURS[L.key.split('_')[0]][/_qb$/.test(L.key) ? 1 : 0][1], type: `Look · ${WPLACE[L.place] || L.place}`, cost: c, was: c < L.cost ? L.cost : 0, have, pic: can && !lb.hidden ? worn(L.place, L.key) : null,
+        note: can ? null : `A ${D.CLASSES[P.cls].name} can't wear this look. Your other characters may.`, buy: () => G.buyQmLook(L.place, L.key) }; };
+    const mountGood = (k) => { const M = D.MOUNTS[k], c = G.qmPrice(M.marks, 'mount:' + k); return { name: M.name, q: 4, icon: 'mount_' + k, type: 'Mount · swift · every character', cost: c, was: c < M.marks ? M.marks : 0, have: mine.has(k), block: !P.riding && !mine.has(k) ? 'Learn Riding first' : null, pic: art('mount', k), buy: () => G.buyMount(k) }; };
+    if (tab === 'week') {
+      const goods = G.qmStock().map((ref) => { const [kind, a1, a2] = ref.split(':'); return kind === 'mount' ? mountGood(a1) : lookGood(all.find((x) => x.place === a1 && x.key === a2)); });
+      b.append(h('div', { class: 'sec-h' }, `${Math.round(D.QM_STOCK_OFF * 100)}% off`, h('small', null, 'changes on Monday')), ...goods.map(row));
+    } else if (tab === 'heir') {
+      const goods = Object.keys(D.HEIRLOOMS).map((id) => { const H = D.HEIRLOOMS[id]; return { name: H.name, q: 5, icon: H.icon, type: 'Heirloom', cost: H.cost, have: acc.heirlooms.includes(id), again: true, get tip() { return itemTip(G.makeHeirloom(id, P.level), null, null, { noSee: true }); }, buy: () => G.buyHeirloom(id) }; });
+      b.append(h('div', { class: 'sec-h' }, 'Heirlooms', h('small', null, `Owned: ${acc.heirlooms.length}/${goods.length}`)), grid(goods), h('p', { class: 'so-note' }, 'Grow with your level. +5% experience each. Every character can take a copy.'));
+    } else if (tab === 'looks') {
+      const past = G.pastMonthCloaks(), RAIDS = [['vesh', "Veshmira's Lair"], ['mc', 'The Magma Throne'], ['tc', 'The Tidecrown Citadel']].filter(([k]) => D.QM_COLOURS[k]).map(([k, n]) => [k, G.nameable(n, P.level) ? n : 'Beyond your level']);
+      const opts = RAIDS.concat(past.length ? [['cloaks', 'Trials cloaks']] : []), cur = opts.some(([k]) => k === ui.qmLook) ? ui.qmLook : opts[0][0];
+      b.append(h('div', { class: 'qm-pick' }, ...opts.map(([k, n]) => h('button', { class: 'chip' + (cur === k ? ' gold' : ''), 'aria-pressed': String(cur === k), onclick: () => { ui.qmLook = k; ui.sheetFn(); } }, n.replace(/^The /, '')))));
+      if (cur === 'cloaks') { // past months' Trialsworn cloaks (v10.7)
+        const goods = past.map((id) => { const it = D.ITEMS[id]; return { name: it.name, q: 4, icon: 'trialsworn_hourglass', type: `Look · Back · ${T.name(it.month)}`, cost: G.MONTH_CLOAK_COST, have: own.has(it.look.join(':')), pic: worn(it.look[0], it.look[1]), buy: () => G.buyMonthCloak(id) }; });
+        b.append(h('div', { class: 'sec-h' }, 'Past Trialsworn cloaks', h('small', null, `Owned: ${goods.filter((x) => x.have).length}/${goods.length}`)), grid(goods));
+      } else D.QM_COLOURS[cur].forEach((c, i) => { const goods = all.filter((x) => x.key.startsWith(cur + '_') && x.key.endsWith(i ? '_qb' : '_qa')).map(lookGood);
+        b.append(h('div', { class: 'sec-h' }, c[0], h('small', null, `Owned: ${goods.filter((x) => x.have).length}/${goods.length}`)), grid(goods)); });
+    } else if (tab === 'mounts') {
+      const goods = Object.keys(D.MOUNTS).filter((k) => D.MOUNTS[k].marks).map(mountGood);
+      b.append(h('div', { class: 'sec-h' }, 'Mounts', h('small', null, `Owned: ${goods.filter((x) => x.have).length}/${goods.length}`)), grid(goods), h('p', { class: 'so-note' }, P.riding ? 'Swift. Every character gets it.' : 'Learn Riding first.'));
+    } else { // Renown (#504): the endless account rank
+      const r = G.renown(), c = G.renownCost(r + 1), next = (n) => (Math.floor(r / n) + 1) * n, fact = (l, v) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', null, v));
+      b.append(h('div', { class: 'sec-h' }, 'Renown', h('small', null, `Renown: ${r}`)),
+        h('div', { class: 'ai-box' }, fact('Next rank', `Dye: ${D.dye(r + 1).name}`), fact('Next title tier', `Renown ${next(5)}`), fact('Next mount tint', `Renown ${next(10)}`), fact('Price', h('span', { style: { color: 'inherit' }, html: `${c.marks} ✦ + ` + moneyHtml(c.gold, false, true) }))),
+        h('p', { class: 'so-note' }, 'Shared by all your characters. Looks only, no stats.'),
+        h('button', { class: 'btn wide', disabled: acc.marks < c.marks || P.money < c.gold, onclick: () => { G.buyRenown(); ui.sheetFn(); } }, acc.marks < c.marks ? `Need ${c.marks - acc.marks} more ✦` : P.money < c.gold ? 'Not enough gold' : `Reach Renown ${r + 1}`));
+    }
+  }
   function openNpc(npc) {
     const N = D.NPCS[npc];
     openSheet('npc', N.name, N.title, (b) => {
       const qs = G.npcQuests(npc);
       const P = G.S.player;
       const place = D.PLACES[P.place];
-      b.append(h('p', { style: { margin: 0, color: 'var(--text)' } }, greeting(npc)));
+      const mentor = npc === 'mentor_alliance' || npc === 'mentor_horde';
+      if (!mentor || (ui.qmTab || 'week') === 'week') b.append(h('p', { style: { margin: 0, color: 'var(--text)' } }, greeting(npc)));
       if (/^banker_/.test(npc)) b.append(h('button', { class: 'btn wide', onclick: () => openBank() }, 'Open your bank'));
       if (/^crafts_/.test(npc)) trainerBlock(b);
       if (/^stable_/.test(npc)) stableBlock(b);
@@ -3232,54 +3284,7 @@
       if (npc === 'ln_keeper') lnKeeperBlock(b);
       if (npc === 'note_clerk') noteClerkBlock(b);
       if (/^auctioneer_/.test(npc)) b.append(h('button', { class: 'btn wide', onclick: () => openAuction() }, 'Browse the auction house'));
-      if (npc === 'mentor_alliance' || npc === 'mentor_horde') {
-        const acc = G.account();
-        b.append(h('div', { class: 'sec-h' }, 'Heirlooms', h('small', null, `${acc.marks} Mentor Marks · shared by all your characters`)));
-        b.append(h('p', { style: { color: 'var(--muted)', fontSize: '13px', margin: '4px 0 8px' } }, 'Mentor Marks also upgrade level-60 blue and purple gear: tap the item, then Upgrade.'));
-        const list = h('div', { class: 'list' });
-        for (const id in D.HEIRLOOMS) {
-          const H = D.HEIRLOOMS[id], it = G.makeHeirloom(id, P.level), owned = acc.heirlooms.includes(id);
-          const stats = Object.entries(it.stats).map(([k, v]) => `+${v} ${k}`).join(', ') + (it.dmg ? ` · ${it.dmg[0]}–${it.dmg[1]} dmg` : '') + (it.armor ? ` · ${it.armor} armor` : '') + (it.sp ? ` · +${it.sp} spell power` : '');
-          list.append(h('button', { class: 'row', onclick: () => { G.buyHeirloom(id); ui.sheetFn(); } },
-            h('div', { class: 'ic' }, img(art('icon', H.icon))),
-            h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[5].color } }, H.name), h('small', { style: { whiteSpace: 'normal' } }, `At your level: ${stats}. Grows with you. +5% experience.`)),
-            h('div', { class: 'r' }, owned ? 'Copy' : `${H.cost} ✦`)));
-        }
-        b.append(list, h('p', { class: 'ai-note' }, `Earned from the daily Roulette, Help Wanted, featured dungeons and raids, world bosses, Trials, guild runs, the Brawl${D.PREPATCH && D.PREPATCH.live ? ', torn debt notes' : ''} and rares.`)); // every source, not two (#182)
-        { // the Quartermaster's catalogue (#506): this week's stock first, then each raid's colours and the mounts
-          const stock = G.qmStock(), looks = G.qmLooks(), own = new Set(acc.looks || []), mine = new Set(P.mounts || []);
-          const row = (ref) => { const [kind, a1, a2] = ref.split(':'); if (kind === 'mount') { const M = D.MOUNTS[a1], c = G.qmPrice(M.marks, ref), have = mine.has(a1);
-              return h('button', { class: 'row', disabled: have || !P.riding, onclick: () => { G.buyMount(a1); ui.sheetFn(); } }, h('div', { class: 'ic' }, img(art('icon', 'mount_' + a1))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, M.name), h('small', null, have ? 'Owned' : !P.riding ? 'Learn Riding first' : 'Mount · every character · swift')), h('div', { class: 'r' }, have ? '' : `${c} ✦`)); }
-            const L0 = looks.find((x) => x.place === a1 && x.key === a2), c = G.qmPrice(L0.cost, ref), have = own.has(a1 + ':' + a2), L = Object.assign({}, L0, { name: G.lookLabel(L0.name, '', P.level, have).name }); // a name beyond your level stays hidden
-            return h('button', { class: 'row', disabled: have, onclick: () => { G.buyQmLook(a1, a2); ui.sheetFn(); } }, h('div', { class: 'ic' }, img(art('icon', L.icon))), h('div', { class: 't' }, h('b', { class: 'q' + L.q }, L.name), h('small', null, have ? 'In your wardrobe' : `Look · ${D.SLOT_LABEL[a1] || a1}`)), h('div', { class: 'r' }, have ? '' : `${c} ✦`)); };
-          b.append(h('div', { class: 'sec-h' }, 'This week', h('small', null, `${Math.round(D.QM_STOCK_OFF * 100)}% off · changes on Monday`)), h('div', { class: 'list' }, ...stock.map(row)));
-          const RAIDS = {}; for (const [pre, nm] of [['vesh', "Veshmira's Lair"], ['mc', 'The Magma Throne'], ['tc', 'The Tidecrown Citadel']]) RAIDS[pre] = G.nameable(nm, P.level) ? nm : 'A raid beyond your level';
-          const nav = h('div', { class: 'list' });
-          for (const pre in D.QM_COLOURS) {
-            const mineL = looks.filter((x) => x.key.startsWith(pre + '_')), got = mineL.filter((x) => own.has(x.place + ':' + x.key)).length;
-            nav.append(h('button', { class: 'row', onclick: () => openSheet('qm_' + pre, RAIDS[pre] || pre, `Colours: ${D.QM_COLOURS[pre].map((c) => c[0]).join(', ')}`, (b2) => { b2.append(h('div', { class: 'list' }, ...mineL.map((x) => row('look:' + x.place + ':' + x.key)))); }) },
-              h('div', { class: 'ic' }, img(art('icon', mineL[0] ? mineL[0].icon : 'chest_mail'))), h('div', { class: 't' }, h('b', null, `${RAIDS[pre] || pre} colours`), h('small', null, `Collected: ${got}/${mineL.length}`)), h('div', { class: 'r' }, '›')));
-          }
-          const mk = Object.keys(D.MOUNTS).filter((k) => D.MOUNTS[k].marks);
-          b.append(h('div', { class: 'sec-h' }, 'Raid set colours', h('small', null, 'looks for the wardrobe')), nav);
-          b.append(h('div', { class: 'sec-h' }, 'Mounts', h('small', null, `Owned: ${mk.filter((k) => mine.has(k)).length}/${mk.length}`)), h('div', { class: 'list' }, ...mk.map((k) => row('mount:' + k))));
-        }
-        { // Renown (#504): the endless account rank
-          const r = G.renown(), c = G.renownCost(r + 1), canBuy = acc.marks >= c.marks && P.money >= c.gold;
-          b.append(h('div', { class: 'sec-h' }, 'Renown', h('small', null, `Renown: ${r} · shared by all your characters`)));
-          b.append(h('p', { class: 'ai-note' }, 'Each rank: a dye for raid and festival looks. Every 5: a title tier. Every 10: a mount tint. No stats.'));
-          b.append(h('button', { class: 'btn wide', disabled: !canBuy, onclick: () => { G.buyRenown(); ui.sheetFn(); } }, h('span', { html: `Reach Renown ${r + 1} · ${c.marks} ✦ + ` + moneyHtml(c.gold, false, true) })));
-        }
-        // past months' Trialsworn cloaks (v10.7): only the ones you are missing, so the list stays short
-        const past = G.pastMonthCloaks();
-        if (past.length) {
-          const have = new Set(acc.looks || []), miss = past.filter((id) => !have.has(D.ITEMS[id].look.join(':')));
-          b.append(h('div', { class: 'sec-h' }, 'Past Trialsworn cloaks', h('small', null, `You have: ${past.length - miss.length}/${past.length}`)));
-          if (!miss.length) b.append(h('p', { class: 'ai-note' }, 'You have every past month\'s cloak. This month\'s is earned in the Trials: Trial 10 in time.'));
-          else b.append(h('div', { class: 'list' }, ...miss.map((id) => { const it = D.ITEMS[id]; return h('button', { class: 'row', onclick: () => { G.buyMonthCloak(id); ui.sheetFn(); } },
-            h('div', { class: 'ic' }, img(art('icon', 'trialsworn_hourglass'))), h('div', { class: 't' }, h('b', { style: { color: D.QUALITY[4].color } }, it.name), h('small', null, `${window.TRIALS.name(it.month)} · a look for your back`)), h('div', { class: 'r' }, `${G.MONTH_CLOAK_COST} ✦`)); })));
-        }
-      }
+      if (mentor) mentorBlock(b);
       for (const { qid, st } of qs) {
         const Q = D.QUESTS[qid];
         b.append(h('button', { class: 'row', onclick: () => openSheet('quest', Q.name, N.name, (bb) => { bb.append(...questDetail(qid, npc)); bb.append(h('button', { class: 'btn alt', onclick: () => sheetBack(() => openNpc(npc)) }, 'Back')); }) },

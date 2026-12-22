@@ -195,3 +195,12 @@ test('Social: guilds and Trials keep their long text one tap away', () => {
   assert.doesNotMatch(trials, /modeMark|TRIALSWORN/); assert.match(fnSrc('openTrialRewards'), /TRIALSWORN/); assert.match(fnSrc('openOmens'), /\.rule/);
   assert.match(trials, /if \(why\) toast\(why\)/); // a locked Trial's reason can be longer than its row
 });
+
+// a tap at the Mentor Quartermaster used to spend Marks at once; now every good opens its card, and only Buy pays
+test('the Mentor Quartermaster: a tap shows the good, only Buy spends Marks', () => {
+  const src = fnSrc('mentorBlock');
+  for (const buy of ['buyQmLook', 'buyMount', 'buyHeirloom', 'buyMonthCloak']) assert.match(src, new RegExp(`buy: \\(\\) => G\\.${buy}\\(`));
+  assert.doesNotMatch(src, /onclick: \(\) => \{ G\.buy(QmLook|Mount|Heirloom|MonthCloak)/);
+  assert.match(src, /x\.buy\(\)/); assert.match(src, /onclick: \(\) => card\(x\)/);
+  assert.match(src, /lookLabel/); // names beyond your level stay hidden
+});
