@@ -5465,6 +5465,14 @@
   // The briefing (v10.4): everything about a dungeon, raid, Wanted target or Trial, so you can plan before you queue:
   // level and strength, par and bonuses, (Trials) this level's Omens, and every pull with each
   // enemy's health and hits, what the bosses do and what they drop.
+  // an activity's picture: its last boss standing in its own room (the briefing and the group pop); null with neither
+  function actHero(act, ...kids) {
+    const A = D.ACTIVITIES[act], pl = (A.dungeon ? D.DUNGEONS[A.dungeon].pulls : A.pulls) || [], isBoss = (m) => D.MOBS[m].boss || m === A.boss;
+    const last = [...pl].reverse().find((p) => p.mobs.some(isBoss)) || pl[pl.length - 1];
+    const bossKey = last ? last.mobs.find(isBoss) || last.mobs[0] : A.boss;
+    const scene = (last && last.scene) || (A.where && D.PLACES[A.where] && D.PLACES[A.where].scene) || (A.bg && D.BG[A.bg] && D.BG[A.bg].scene);
+    return scene || bossKey ? h('div', { class: 'brief-hero' }, scene ? img(art('scene', scene), 'stage-bg') : null, h('div', { class: 'stage-shade' }), bossKey ? img(mobArt(bossKey), 'brief-boss') : null, ...kids) : null;
+  }
   function openBriefing(act, trial, lvlIn) {
     const A = D.ACTIVITIES[act], Dg = A.dungeon ? D.DUNGEONS[A.dungeon] : null, T = window.TRIALS, kind = actKind(A);
     const max = trial ? G.trialMax(act) : 1;
@@ -5487,12 +5495,8 @@
         h('b', { class: 'tnum', style: { fontSize: '20px', minWidth: '110px', textAlign: 'center' } }, `Trial ${lvl}`),
         h('button', { class: 'btn alt', disabled: lvl >= max, onclick: () => { ui.trialLvl++; ui.sheetFn(); } }, '+')));
       { // the hero (v10.21): the last boss standing in its own room, so you see where you are going; and what it drops
-        const pl = Dg ? Dg.pulls : A.pulls || [], last = [...pl].reverse().find((p) => p.mobs.some((m) => D.MOBS[m].boss || m === A.boss)) || pl[pl.length - 1];
-        const bossKey = last ? last.mobs.find((m) => D.MOBS[m].boss || m === A.boss) || last.mobs[0] : A.boss;
-        const scene = (last && last.scene) || (A.where && D.PLACES[A.where] && D.PLACES[A.where].scene) || (A.bg && D.BG[A.bg] && D.BG[A.bg].scene);
-        if (scene || bossKey) b.append(h('div', { class: 'brief-hero' }, scene ? img(art('scene', scene), 'stage-bg') : null, h('div', { class: 'stage-shade' }),
-          bossKey ? img(mobArt(bossKey), 'brief-boss') : null,
-          h('p', { class: 'brief-desc' }, A.desc || '')));
+        const pl = Dg ? Dg.pulls : A.pulls || [];
+        const hero = actHero(act, h('p', { class: 'brief-desc' }, A.desc || '')); if (hero) b.append(hero);
         const drops = trial ? [] : [...new Set(pl.flatMap((p) => p.mobs.flatMap((m) => (D.MOBS[m].boss || m === A.boss) && D.MOBS[m].loot ? D.MOBS[m].loot : [])))].filter((id) => D.ITEMS[id] && G.canUseItem(D.ITEMS[id])), shown = drops.slice(0, 12);
         if (drops.length) b.append(h('div', { class: 'sec-h' }, 'Drops for you', h('small', null, drops.length > shown.length ? `${shown.length} of ${drops.length}; the rest in Pulls` : 'tap one to see it')),
           h('div', { class: 'brief-drops' }, ...shown.map((id) => { const it = G.copyItem(id); return itemCell(it, 1, { onTap: () => showItem(it), keep: true }); })));
@@ -6018,17 +6022,29 @@
   // a tap on someone in the pop: their card, Back to the pop (#323)
   function popMember(m) {
     const P = G.S.player, known = SOC.isFriend(m.bot.id) ? 'Friend' : P.guild >= 0 && m.bot.guild === P.guild ? 'Guild' : '';
-    return h('button', { class: 'pop-m', onclick: () => playerCard(m, () => { closeDialog(); if (G.S.queue && G.S.queue.popped) showPop(G.S.queue); }) }, h('span', { class: 'cls-' + m.cls }, m.name), h('small', null, `${m.level} ${D.CLASSES[m.cls].name}`),
-      known ? h('small', { class: 'pop-known' }, known) : null, h('b', null, ROLE_NAME[m.role] || 'Damage')); // the role's one name, as the card and the count say it (#339)
+    return popRow('button', m, m.name, looks(m), m.role, known, () => playerCard(m, () => { closeDialog(); if (G.S.queue && G.S.queue.popped) showPop(G.S.queue); }));
+  }
+  function popRow(tag, c, name, look, role, known, onclick) {
+    return h(tag, { class: 'pop-m cls-' + c.cls, onclick }, h('div', { class: 'portrait' }, h('div', { class: 'pclip' }, img(art('portrait', look)))),
+      h('div', { class: 'pop-who' }, h('span', { class: 'cls-' + c.cls }, name), h('small', null, `${c.level} ${D.CLASSES[c.cls].name}${ipTag(c)}`, known ? h('i', { class: 'pop-known' }, known) : null)),
+      h('b', null, ROLE_NAME[role] || 'Damage')); // the role's one name, as the card and the count say it (#339)
   }
   function showPop(q) {
     const A = D.ACTIVITIES[q.act], ms = q.group ? q.group.members : [];
     const n = (r) => ms.filter((m) => m.role === r).length + (G.role() === r ? 1 : 0), P = G.S.player; // the count includes you (#597)
     const knownOnly = ms.filter((m) => SOC.isFriend(m.bot.id) || (P.guild >= 0 && m.bot.guild === P.guild));
     const tappable = ms.length <= 4 ? ms.length : knownOnly.length; /* a raid shows counts, plus only friends and guildmates to tap: no hint with nobody to tap */
-    const who = !ms.length ? null : ms.length <= 4 ? h('div', { class: 'pop-group' }, ...ms.map(popMember))
+    const order = { tank: 0, healer: 1, dps: 2 }, you = popRow('div', P, 'You', looks(P), G.role(), '', null);
+    const who = !ms.length ? null : ms.length <= 4 ? h('div', { class: 'pop-group' }, ...[{ role: G.role(), el: you }, ...ms.map((m) => ({ role: m.role, el: popMember(m) }))].sort((x, y) => order[x.role] - order[y.role]).map((x) => x.el))
       : h('div', { class: 'pop-group' }, h('p', { class: 'pop-count' }, [[n('tank'), 'tank'], [n('healer'), 'healer'], [n('dps'), 'damage']].filter((x) => x[0]).map(([k, w]) => `${k} ${w}${k > 1 && w !== 'damage' ? 's' : ''}`).join(' · ')), ...knownOnly.map(popMember));
-    showDialog([h('h3', null, 'Your group is ready'), h('p', null, A.name), h('p', { style: { color: 'var(--muted)' } }, `Role: ${G.role() === 'tank' ? 'Tank' : G.role() === 'healer' ? 'Healer' : 'Damage'}${tappable ? ' · tap someone for their card' : ''}`), who,
+    // the group's average Item Power, you included, against what the briefing recommends; over those at the cap (Item Power starts there), once you are
+    const ips = [P, ...ms].map((c) => (c.level >= D.LEVEL_CAP ? G.avgItemPower(c.equip) : null)).filter((x) => x != null), avg = ms.length && P.level >= D.LEVEL_CAP && ips.length ? Math.round(ips.reduce((x, y) => x + y, 0) / ips.length) : null;
+    const rec = avg != null && !q.trial && !A.bg ? G.recItemPower(q.act, !!q.hard) : null;
+    const power = avg == null ? null : h('button', { class: 'ai-row pop-ip', onclick: () => toast(`The average Item Power of the group's level ${D.LEVEL_CAP} players, you included.` + (rec ? ' Recommended: what a careful group finder player wears here.' : ''), true) }, h('span', null, 'Group Item Power ⓘ'),
+      h('b', { class: 'tnum' }, h('span', { style: rec && avg < rec ? { color: '#ff6a5a' } : null }, String(avg)), rec ? ` · Recommended ${rec}` : null));
+    // the time left to answer, as a bar that empties
+    const left = Math.max(0, (q.poppedAt || now()) + G.POP_WAIT - now()), timer = h('div', { class: 'pop-time' }, h('small', null, 'Time to answer'), h('span', null, h('i', { style: { animationDuration: G.POP_WAIT + 'ms', animationDelay: `-${G.POP_WAIT - left}ms` } })));
+    showDialog([h('h3', null, 'Your group is ready'), actHero(q.act, h('p', { class: 'brief-desc pop-name' }, A.name + (q.trial ? ` · Trial ${q.trial}` : q.hard ? ' · Hard' : ''))) || h('p', null, A.name), h('p', { style: { color: 'var(--muted)' } }, `Role: ${G.role() === 'tank' ? 'Tank' : G.role() === 'healer' ? 'Healer' : 'Damage'}${tappable ? ' · tap someone for their card' : ''}`), who, power, timer,
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { if (G.fight) return G.acceptPop(); closeDialog(); closeSheet(); G.acceptPop(); renderAll(); } }, 'Enter'), h('button', { class: 'btn alt', onclick: () => { closeDialog(); G.declinePop(); renderAll(); } }, 'Decline'))]);
     ui.dialog.classList.add('pop-dialog'); // closed if the pop times out (#412)
   }
