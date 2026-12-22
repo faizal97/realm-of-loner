@@ -360,6 +360,11 @@
     // the fight view (v10.21): in a fight out of a dungeon or raid the world takes the panel's space
     const fv = !!(G.S && G.fight && !G.S.run);
     if (app.classList.contains('fightview') !== fv) { app.classList.toggle('fightview', fv); if (els.scene) els.scene._sz = null; }
+    // the exploring view: out of a fight and a run the world grows and the bar folds to its first row (a fight opens it)
+    const ex = !!(G.S && !G.fight && !G.S.run && !G.S.bg && !G.S.brawl);
+    if (app.classList.contains('explore') !== ex) { app.classList.toggle('explore', ex); ui.barOpen = false; if (els.scene) els.scene._sz = null; if (els.bar) els.bar._k = null; }
+    // a tip card sits over the top of the panel while exploring, never over the world
+    if (ex && els.panel) requestAnimationFrame(() => app.style.setProperty('--ptop', els.panel.offsetTop + 'px'));
     if (app.classList.contains('runmode') !== rm) {
       app.classList.toggle('runmode', rm); sheetTop();
       if (rm) { let told = true; try { told = localStorage.getItem('azsolo.tabsHidTold') === '1'; localStorage.setItem('azsolo.tabsHidTold', '1'); } catch (e) { } if (!told) toast('Bags, Hero, Quests and Social are in the menu, top left, during runs.', true); }
@@ -1179,8 +1184,8 @@
       people: place.npcs.some((n) => G.npcMarker(n) === '!' || G.npcMarker(n) === '?') || !!G.bountyMarker(P.place),
       quests: Object.keys(P.quests).some((q) => G.questState(q) === 'complete') || G.myBounties().some((x) => x.complete),
     };
-    const bar = h('div', { class: 'ptabs' });
-    for (const [k, label] of TABS) bar.append(h('button', { class: (ui.tab === k ? 'on' : '') + (dots[k] ? ' dot' : ''), onclick: () => { ui.tab = k; ui.tabAuto = P.place; renderPanel(); els.panel.scrollTop = 0; } }, label));
+    const bar = h('div', { class: 'tabbar wtabs', role: 'tablist', style: { gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` } });
+    for (const [k, label] of TABS) bar.append(h('button', { class: (ui.tab === k ? 'on' : '') + (dots[k] ? ' dot' : ''), role: 'tab', 'aria-selected': ui.tab === k ? 'true' : 'false', onclick: () => { ui.tab = k; ui.tabAuto = P.place; renderPanel(); els.panel.scrollTop = 0; } }, label));
     p.append(bar);
     const body = h('div', { class: 'pbody' });
     p.append(body);
@@ -1911,7 +1916,8 @@
     const cols = slots.length === 8 ? 8 : 7;
     // more than one row: a handle on the bar's top edge folds it to its first row to give the panel room; saved on this device
     const multi = slots.length > cols;
-    let collapsed = false; try { collapsed = multi && localStorage.getItem('azsolo.barCollapsed') === '1'; } catch (e) { }
+    const exploring = app.classList.contains('explore');
+    let collapsed = false; try { collapsed = multi && (exploring ? !ui.barOpen : localStorage.getItem('azsolo.barCollapsed') === '1'); } catch (e) { }
     // everything the buttons draw: when none of it changed, the bar stays as it is. Rebuilt on every game event, a button
     // under a finger was replaced between its pointerdown and its click, and frame() repainted every button
     const bags = G.S.player.bags, cnt = (sl) => bags.filter((b) => b.item.slot === sl).reduce((a, b) => a + b.n, 0);
@@ -1925,12 +1931,14 @@
     if (collapsed) slots = slots.slice(0, cols);
     if (els.abHandle) els.abHandle.remove();
     els.abHandle = multi ? h('button', { class: 'ab-handle', 'aria-label': collapsed ? `Show ${hidden} more abilities` : 'Fold the action bar', onclick: () => {
+      if (exploring) { ui.barOpen = collapsed; return renderBar(); } /* exploring: open until the next fight, saved nowhere */
       try { localStorage.setItem('azsolo.barCollapsed', collapsed ? '0' : '1'); } catch (e) { }
       // the first fold says what it keeps (#67): the first row, in the order Arrange sets
       if (!collapsed) { let told = true; try { told = localStorage.getItem('azsolo.barFoldTold') === '1'; localStorage.setItem('azsolo.barFoldTold', '1'); } catch (e) { } if (!told) toast('The bar folds to its first row: the buttons you put first. Long-press a button, then Arrange, to choose them.', true); }
       renderBar();
     } }, h('span', { class: 'arr' }, collapsed ? '▴' : '▾'), collapsed ? h('small', { class: 'tnum' }, '+' + hidden) : null) : null;
     if (els.abHandle) els.bottom.append(els.abHandle);
+    if (exploring && collapsed) { let told = true; try { told = localStorage.getItem('azsolo.exploreFoldTold') === '1'; localStorage.setItem('azsolo.exploreFoldTold', '1'); } catch (e) { } if (!told) toast(`Out of a fight the bar shows its first row. Tap ▴ for the other ${hidden}.`, true); }
     const n = Math.max(cols, Math.ceil(slots.length / cols) * cols);
     bar.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     for (let i = 0; i < n; i++) {

@@ -1602,3 +1602,11 @@ span.wk-medal img { width: 100%; height: 100%; }
 /* several enemies stand close: only your target carries its name, the others a short bar (their chips are below) */
 .fightview .sprite:not(.friend):not(.targeted) .np > span:not(.mk) { display: none; }
 .fightview .sprite:not(.targeted) .np .hpb { width: 52px; }
+
+/* ---------- the exploring view (v10.21): out of a fight and a run the world grows, the bar folds to one row */
+#app.explore .scene { height: clamp(160px, 33vh, 300px); --u: min(1cqh - .32px, .81cqw); }
+.tabbar.wtabs { position: sticky; top: -10px; z-index: 5; margin: 0; box-shadow: 0 6px 10px -6px #000; }
+.tabbar.wtabs button { position: relative; font-size: 14px; }
+.tabbar.wtabs button.dot::after { content: ''; position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #ffd100; box-shadow: 0 0 5px #ffd100; }
+.tabbar.wtabs button.on.dot::after { background: #1a1009; box-shadow: none; }
+#app.explore .tip-card { top: calc(var(--ptop, 76px) + 6px); } /* over the top of the panel, never over the world */
