@@ -136,40 +136,33 @@ test('a fight and its end keep every ability under the same key (Eat and Drink o
   assert.strictEqual(p[f.indexOf('s1')], 'eat');
 });
 
-// ---------- run panel tabs (#564, #591)
+// ---------- run panel tabs (#564, #591): between pulls only; a fight shows enemies and party at once (v10.21)
 function runTabs() {
-  const fn = cut('  function runTabNow(', '  function runPanel(');
-  const ui = {}, G = { role: () => 'dps' }, now = new Function('ui', 'G', fn + '; return runTabNow;')(ui, G);
-  return { ui, tab: (R, C, healer) => { G.role = () => (healer ? 'healer' : 'dps'); return now(R, C); } }; // healer: the player's role (#597)
+  const fn = cut('  function runTabNow(', '  const runMembers');
+  const ui = {}; return { ui, tab: new Function('ui', fn + '; return runTabNow;')(ui) };
 }
 
-test('a run opens on Next pull, a fight on Enemies (Party for a healer), a finished run on Party', () => {
+test('a run opens on Next pull, a finished run on Party; a pick holds until the next fight', () => {
   const { tab, ui } = runTabs(), R = { phase: 'rest' };
-  assert.strictEqual(tab(R, null), 'next');
-  assert.strictEqual(tab(R, {}), 'next');
-  assert.strictEqual(runTabs().tab(R, {}, true), 'party');
-  ui.runTab = 'plan'; assert.strictEqual(tab({ phase: 'done' }, null), 'party');
+  assert.strictEqual(tab(R), 'next');
+  ui.runTab = 'plan'; assert.strictEqual(tab(R), 'plan');
+  assert.strictEqual(tab({ phase: 'done' }), 'party');
+  tab(R); ui.runTab = 'plan';
+  const fight = cut('  function runFightPanel(', '  function runPanel(');
+  assert.match(fight, /ui\.runTabAt = null/, 'a fight drops the pick');
+  ui.runTabAt = null; assert.strictEqual(tab(R), 'next', 'after the fight: Next pull again');
 });
 
-// a pick between pulls (or the "Boss plan ›" row, which picks Plan by itself) used to hold through the next fight,
-// which then showed only the pace chips: no party frames for a healer, no enemy list (#591)
-test('a fight always opens on its default tab, whatever was picked between pulls', () => {
-  for (const healer of [false, true]) {
-    const { tab, ui } = runTabs(), R = { phase: 'rest' };
-    tab(R, null); ui.runTab = 'plan';
-    assert.strictEqual(tab(R, null), 'plan', 'the pick holds between pulls');
-    const C = {};
-    assert.strictEqual(tab(R, C, healer), healer ? 'party' : 'next', 'the fight opens on its default');
-    ui.runTab = 'plan'; assert.strictEqual(tab(R, C, healer), 'plan', 'a pick in the fight holds for that fight');
-    assert.strictEqual(tab(R, null), 'next', 'after the fight: Next pull again');
-  }
+test('a run fight draws every member and enemy at once, with no tabs', () => {
+  const fight = cut('  function runFightPanel(', '  function runPanel(');
+  assert.match(fight, /foeChips\(C, live\)/); assert.match(fight, /of runMembers\(\)/); assert.doesNotMatch(fight, /run-tabs|runTabNow/);
 });
 
 test('a pick never carries to the next run or another character', () => {
   const { tab, ui } = runTabs(), R1 = { phase: 'rest' }, R2 = { phase: 'rest' };
-  tab(R1, null); ui.runTab = 'party';
-  assert.strictEqual(tab(R1, null), 'party');
-  assert.strictEqual(tab(R2, null), 'next');
+  tab(R1); ui.runTab = 'party';
+  assert.strictEqual(tab(R1), 'party');
+  assert.strictEqual(tab(R2), 'next');
 });
 
 // the first group-run tip named "Tactics", gone since the run panel's tabs: the pace is on the Plan tab (#591)
