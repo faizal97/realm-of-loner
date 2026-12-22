@@ -1994,15 +1994,34 @@
   // Priest L25 2.7 -> 1.5, L30 2.4 -> 1.6). The creature you pulled is unchanged
   G.SOCIAL = { until: 20, low: 0.07, high: 0.12, after: [4, 7], lowDmg: 0.75 };
   // Pack pulls (#211, a choice on the Fight card): creatures of a kind standing together come as one pull, each at half
-  // a lone one's health, damage and XP, so a pack pays off through area attacks and costs more when you have none.
-  // 2 below creature level 20, then 3; normal creatures only. sim/lvpace.js PACK=1 PACKS=2,3,3 PACKMULT=0.5,0.5 PACKXP=0.5.
-  G.PACK = { mult: 0.5, xp: 0.5, size: (lvl) => (lvl < 20 ? 2 : 3) };
+  // a lone one's health and damage and 40% of its XP, so a pack pays off through area attacks and costs more when you have none.
+  // Everyone standing there, at most `max` in one fight; normal creatures only. The same rule holds for the ones added
+  // mid-fight (G.addPull). sim/lvpace.js GAME=1 pulls the group with this code, GAME=add starts with one and adds.
+  G.PACK = { hp: 0.5, dmg: 0.5, xp: 0.4, max: 5 }; // XP 0.4 (it was 0.5 at 3 at most): with up to 5, 0.5 gave the Mage +58% XP an hour at 30, 0.4 gives +36%, as 3 did
   G.packFor = function (mobId) {
     const list = G.placeMobs(), m = list.find((x) => x.id === mobId);
     if (!m || m.state !== 'alive' || m.id.startsWith('n_')) return null;
     const M = D.MOBS[m.key]; if (M.elite || M.boss || M.named) return null;
-    const pack = [m].concat(list.filter((x) => x !== m && x.state === 'alive' && x.key === m.key && !x.id.startsWith('n_'))).slice(0, G.PACK.size(m.level));
+    const pack = [m].concat(list.filter((x) => x !== m && x.state === 'alive' && x.key === m.key && !x.id.startsWith('n_'))).slice(0, G.PACK.max);
     return pack.length > 1 ? pack : null;
+  };
+  // "+1" in a fight: who can still be added, creatures of the kind you pulled that are standing there now. The max counts
+  // everything that was in this fight, the dead too, so respawns never make one fight endless.
+  G.addable = function () {
+    const C = G.fight; if (!C || C.kind !== 'solo' || C.over || !G.pUnit || G.pUnit.dead) return [];
+    const first = C.enemies[0], M = first && first.inst && D.MOBS[first.key];
+    if (!M || M.elite || M.boss || M.named || first.inst.id.startsWith('n_')) return [];
+    const room = G.PACK.max - C.enemies.length - (C.addAt && C.addAt.inst ? 1 : 0);
+    return room > 0 ? G.placeMobs().filter((x) => x.state === 'alive' && x.key === first.key && !x.id.startsWith('n_')).slice(0, room) : [];
+  };
+  G.addPull = function () {
+    const o = G.addable()[0], C = G.fight; if (!o) return;
+    o.state = 'fight';
+    const u = E.mobUnit(o.key, o.level, { hp: G.PACK.hp, dmg: G.PACK.dmg }); u.inst = o; u.packXp = G.PACK.xp;
+    E.addEnemy(C, u); C.opts.killOrder = 'spread';
+    C.events.push({ type: 'join', uid: u.uid });
+    if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info('Added enemies are weaker and give less XP.'); }
+    G.emitChange();
   };
   G.engage = function (mobId, useAbility, asPack) {
     const S = G.S, P = S.player;
@@ -2016,7 +2035,7 @@
     stopActions();
     m.state = 'fight';
     const pu = E.charUnit(P, 'ally', 'player', now());
-    const pm = pack ? { hp: G.PACK.mult, dmg: G.PACK.mult } : undefined;
+    const pm = pack ? { hp: G.PACK.hp, dmg: G.PACK.dmg } : undefined;
     const mu = E.mobUnit(m.key, m.level, pm);
     if (pack) mu.packXp = G.PACK.xp;
     mu.inst = m;
@@ -2032,7 +2051,7 @@
       for (const o of pack.slice(1)) { o.state = 'fight'; const ou = E.mobUnit(o.key, o.level, pm); ou.inst = o; ou.packXp = G.PACK.xp; E.addEnemy(G.fight, ou); }
       G.fight.opts.killOrder = 'spread'; // the group's bots spread their attacks, as a player who pulled a pack for area attacks
       G.fight.packed = pack.length;
-      if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info(`Pack of ${pack.length}: each weaker, half XP.`); }
+      if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info(`Pack of ${pack.length}: each weaker, less XP.`); }
     }
     // a party pulls more: each extra member usually brings another nearby creature into it
     const extra = [];
@@ -2282,7 +2301,7 @@
         }
         onKill(e.key); G.collectorKill(e.key, e.level); G.lwKill(e.level, e.elite); G.lnKill(e.level, e.elite); // festival candles and Kindling
         if (e.inst && e.inst.id.startsWith('n_') && !D.MOBS[e.key].boss) G.epicDrop('rare', e.level); // a rare's purple chance (#141)
-        G.gainXp(Math.round(G.xpForKill(e.level, e.elite) * share * (e.packXp || 1)), true); // a pack creature: half (#211)
+        G.gainXp(Math.round(G.xpForKill(e.level, e.elite) * share * (e.packXp || 1)), true); // a pack creature: less (#211)
         const l = rollLoot(e.key, e.level, 1 / size);
         if (size > 1) {
           // gear goes to whoever wins the roll; everything else is yours

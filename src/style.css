@@ -1674,3 +1674,9 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .dialog .tgrid + .btn-row .btn { padding: 4px 8px; line-height: 1.15; }
 .dialog .tgrid + .btn-row .btn small { display: block; font-size: 12px; font-weight: 600; }
 .erow-main .t small:empty { display: none; }
+
+.fv-add { min-width: 58px; } .fv-add small { display: block; font-size: 11px; line-height: 1.1; opacity: .8; }
+.fv-foes.tight { gap: 4px; overflow: hidden; }
+.fv-foes.tight .fv-foe { flex: 1 1 0; min-width: 0; max-width: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 1px; }
+.fv-foes.tight .fv-foe .t { text-align: center; min-width: 0; } .fv-foes.tight .fv-foe .t b { font-size: 12px; } .fv-foes.tight .fv-foe:not(.joining) small, .fv-foes.tight .fv-foe .buffs { display: none; }
+.fv-foes.tight .fv-foe .ic { width: 26px; height: 26px; }

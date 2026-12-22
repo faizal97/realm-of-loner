@@ -1677,7 +1677,7 @@
   function fightPanel(p) {
     const C = G.fight, live = C.enemies.filter((u) => !u.dead), many = live.length > 1 || !!(C.addAt && C.addAt.inst);
     if (G.S.wparty) partyBlock(p);
-    const left = h('div', { class: 'fv-foes' });
+    const left = h('div', { class: 'fv-foes' + (live.length + (C.addAt && C.addAt.inst ? 1 : 0) > 2 ? ' tight' : '') }); // three or more: picture over health, so five fit without scrolling
     if (many) {
       for (const u of live) {
         const tgt = C.units[u.target], on = u.key === 'practice_target' ? 'Never strikes back' : tgt ? (tgt.kind === 'player' ? 'on you' : 'on ' + tgt.name.split('-')[0]) : '';
@@ -1693,7 +1693,8 @@
       const text = key === 'practice_target' ? 'Never strikes back' : pr ? `${pr.label}: ${pr.have}/${pr.n}` : '';
       if (text) left.append(h('span', { class: 'fv-quest tnum' }, text));
     }
-    p.append(h('div', { class: 'fv-row' }, left, h('button', { class: 'btn alt', onclick: () => G.flee() }, C.kind === 'duel' || C.kind === 'brawl' ? 'Yield' : C.kind === 'rehearsal' ? 'Stop' : 'Run away')));
+    const more = G.addable().length; // one more of the kind you pulled, while any stand there
+    p.append(h('div', { class: 'fv-row' }, left, more ? h('button', { class: 'btn alt fv-add', 'aria-label': `Pull one more, ${more} left`, onclick: () => G.addPull() }, '+1', h('small', { class: 'tnum' }, `${more} left`)) : null, h('button', { class: 'btn alt', onclick: () => G.flee() }, C.kind === 'duel' || C.kind === 'brawl' ? 'Yield' : C.kind === 'rehearsal' ? 'Stop' : 'Run away')));
   }
   const MARK_SYM = { skull: '☠', cross: '✖' };
   // the run's scoreboard: clock against par, Momentum, and whether it is still flawless
