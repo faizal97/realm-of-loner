@@ -46,14 +46,13 @@ test('devices combine their lessons', () => {
   globalThis.CLOUD || require('../src/cloud.js');
   assert.deepStrictEqual(globalThis.CLOUD.mergeAccount({ handbook: { bank: 1 } }, { handbook: { sell: 1 } }).handbook, { bank: 1, sell: 1 });
 });
-test('every lesson has a Show me, short text and a count, and its chapter fits a page', () => {
+test('every lesson has a Show me, short text and a count', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui.js'), 'utf8'), gm = fs.readFileSync(path.join(__dirname, '..', 'src', 'game.js'), 'utf8');
   const show = ui.slice(ui.indexOf('function lessonShow'), ui.indexOf('function handbookTab'));
   for (const l of Object.values(D.LESSON)) {
     assert.match(show, new RegExp(`\\b${l.id}\\b`), l.id + ' has a Show me'); assert.ok((gm + ui).includes(`G.lessonDo('${l.id}')`), l.id + ' is counted');
     assert.ok(l.text.length <= 130 && l.task.length <= 40, l.id + ' is short'); assert.strictEqual(typeof l.had, 'function');
   }
-  for (const c of D.HANDBOOK) for (const cls in D.CLASSES) assert.ok(c.lessons.filter((l) => !l.cls || l.cls.includes(cls)).length <= 7, c.id + ' fits');
 });
 
 // ---- every lesson can be finished: each is done here the way a player does it, at the level it is offered
@@ -152,4 +151,29 @@ test('every chapter has a real picture, never the grey dot of a missing icon', (
   const shape = (k) => globalThis.ART.icon(k).replace(/id="[^"]*"/g, '').replace(/url\(#[^)]*\)/g, ''), none = shape('no_such_icon');
   assert.strictEqual(shape('another_missing_icon'), none, 'two missing icons look the same, so the check can see one');
   for (const c of D.HANDBOOK) assert.notStrictEqual(shape(c.icon), none, c.id + ': ' + c.icon);
+});
+
+// ---- growing: what keeps the Handbook complete as the game gets new features
+const FIRST = 'fight ability quest_take quest_done equip sell buy travel waystone repair bank abank auction mail lock potion pet talent bar rehearse glow party route bounty bounty_done guild request mount prof gather craft cook fish dungeon redbar heal roll pace roulette help duel war bg brawl lore look companion legend title week trial upgrade marks raid hard reforge renown trophy finest'.split(' ');
+test('a lesson added after the first Handbook says which version brought it (since), so players see it as New', () => {
+  for (const l of Object.values(D.LESSON)) if (!FIRST.includes(l.id)) assert.match(l.since || '', /^\d+\.\d+$/, `${l.id}: add since: 'X.Y'`);
+});
+// every screen in the game: the lesson that teaches it, or why it needs none
+const SCREENS = { auction: 'auction', bags: 'equip', bank: 'bank', bareditor: 'bar', bounty: 'bounty', brief: 'dungeon', companions: 'companion', finest: 'finest', guildmates: 'guild',
+  hero: 'upgrade', legends: 'legend', lore: 'lore', mail: 'mail', map: 'route', npc: 'quest_take', profs: 'prof', quest: 'quest_take', quests: 'quest_done', rehearsal: 'rehearse', social: 'dungeon',
+  talents: 'talent', titles: 'title', trialboard: 'trial', trialhistory: 'trial', trophies: 'trophy', vendor: 'buy', wardrobe: 'look', wardrobe_: 'look', warmode: 'war', week: 'week', week_: 'week',
+  bardhow: '- a help page', bosscard: '- a help page', opennow: '- a list of links', effects: '- a list to read', worneffects: '- a list to read', events: '- a list to read', ranking: '- a list to read',
+  friend: '- needs a real person', friendchar: '- needs a real person', theater: '- replays only', longnight: '- a festival, on for weeks', lanternwake: '- a festival, on for weeks' };
+test('every screen has a lesson, or a reason it needs none', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui.js'), 'utf8'), all = [...new Set([...ui.matchAll(/openSheet\('([a-z_]+)'/g)].map((m) => m[1]))];
+  assert.deepStrictEqual(all.filter((k) => !SCREENS[k]), [], 'a new screen: add its lesson to src/data/handbook.js, then name it in SCREENS');
+  for (const k in SCREENS) assert.ok(SCREENS[k].startsWith('- ') || D.LESSON[SCREENS[k]], `${k}: no lesson "${SCREENS[k]}"`);
+});
+test('a lesson added later never takes the title back, and a new one comes first', () => {
+  fresh(60); const T = D.TITLES.find((t) => t.id === 'handbook');
+  for (const l of Object.values(D.LESSON)) for (let k = 0; k < (l.n || 1); k++) G.lessonDo(l.id);
+  D.LESSON.zz = { id: 'zz', name: 'New thing', lvl: 60, pay: 1, since: '99.1', had: () => false };
+  try { assert.ok(G.titleUnlocked(T), 'the title stays'); assert.strictEqual(G.lessonNext().id, 'zz');
+    fresh(60); assert.notStrictEqual(G.lessonNext().id, 'zz'); assert.strictEqual(G.lessonNext((l) => !!l.since && l.id === 'zz').id, 'zz');
+  } finally { delete D.LESSON.zz; }
 });

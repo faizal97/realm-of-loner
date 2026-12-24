@@ -20,6 +20,7 @@ A single-player fake MMO set in its own world, Caldreth: every other "player" is
   - `sound.js`, `cutscene.js`, `ui.js`
   - `art.js` (`window.ART`) and `art_story.js` + `art_story2.js` (`ART.story`): all art as SVG strings
   - zone art packs `art_<zone>.js` (one per zone or dungeon, e.g. `art_durotar.js` … `art_dustwallow.js` (Dustwallow Marsh and Onyxia's Lair), `art_moltencore.js`, `art_tidecrown.js`) plus icon packs `art_icons2.js`…`art_icons10.js` (`art_icons3.js` also adds `ART.node` for gathering nodes) and `art_mounts.js`. Each wraps `ART.scene`/`ART.mob`/`ART.icon` and falls through for other keys; each has a render script in `art/<name>/render.js`. A new pack must also be added to the list in `build.py`
+  - `data/handbook.js`: the Handbook's lessons. **Every new feature adds its lesson here in the same change** (four steps at the top of the file)
   - `data/professions.js` loads after the zones (it adds trainers to hubs and reads place levels)
 - `audio/compose_game.py` composes the music and sound effects; `check.py` runs the loudness, spike and seam checks. Music ships only if listed in `audio/approved.txt`.
 - `art/render.js` and `art/story/render.js` render contact sheets with `rsvg-convert`. Look at the sheets before shipping art.

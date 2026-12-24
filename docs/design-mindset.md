@@ -38,6 +38,7 @@ Design every screen for the size it will reach, not the size it is today: after 
 - Bounded numbers ("12 of 40", a percentage), never counters that grow without end ("Upgrade 167/170").
 - Drill down (a row per group, then a grid), never one button per entry in a row.
 - Show the top and the part that matters to you (a leaderboard shows the top 10 and the players around you, not 600).
+- **A new feature ships with its lesson.** Players learn it in the Handbook (Quests → Handbook) by using it, not from a pop-up. The four steps are at the top of `src/data/handbook.js`; the tests stop a new screen without a lesson.
 
 ## 3. Automatic systems are content-proof
 

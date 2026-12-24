@@ -3,9 +3,12 @@
 // offered from (lvl; doing it earlier still counts), its coin (pay, in copper), and had(P, S, a): what a save already proves,
 // so players who know the game don't start at zero (those pay nothing). Optional: cls (only these classes), quiet (in the
 // Handbook, never in the strip: it waits on luck, on a group, or on a choice that is yours), can(P, S) (in the strip only while
-// it can be done), since (the version that brought it: marked New in that version).
+// it can be done), since (the version that brought it, like '10.21': New until the player opens it).
 // game.js counts them (G.lessonDo); ui.js has each one's "Show me"; test/handbook.test.js does every one of them for real.
-// Done lessons are account-wide (G.account().handbook). A new feature = one line here, a G.lessonDo, a "Show me", a test line.
+// Done lessons are account-wide (G.account().handbook).
+// ADDING A FEATURE: 1. a line here, with since; 2. G.lessonDo('id') where the action succeeds; 3. its "Show me" in ui.js
+// (lessonShow); 4. a line in DO in test/handbook.test.js that really does it. Any number fits: seven lessons and twelve chapters
+// to a page. The tests stop a new screen that has no lesson, a lesson without since, and one that can't be finished.
 (function (root) {
   const D = root.D, some = (o) => Object.keys(o || {}).length > 0;
   const cleared = (P, test) => Object.keys(P.codex || {}).some((k) => P.codex[k].clears && D.ACTIVITIES[k] && test(D.ACTIVITIES[k], P.codex[k]));

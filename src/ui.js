@@ -1287,16 +1287,22 @@
   }
   // ---------- the Handbook (src/data/handbook.js): one lesson at a time under your quests, all of them in Quests → Handbook
   const lessonsOn = () => !tipState().off;
-  const newLesson = (l) => !!l.since && !!window.UPD && UPD.current().startsWith(l.since); // brought by this version
+  // New: brought by a version later than the first one with a Handbook on this device, until it is opened or done. So a
+  // player who skips updates still sees it, and a new player isn't shown sixty "New" lessons.
+  const verNum = (v) => { const [a, b] = String(v).split('.').map((x) => parseInt(x, 10) || 0); return a * 1000 + b; };
+  function lessonsFrom() { const s = tipState(); if (!s.hbFrom && window.UPD) { s.hbFrom = UPD.current(); saveTips(s); } return s; }
+  const newLesson = (l) => { if (!l.since) return false; const s = lessonsFrom(); return !!s.hbFrom && verNum(l.since) > verNum(s.hbFrom) && !(s.hbSeen || []).includes(l.id) && !G.lessonDone(l.id); };
+  const nextLesson = () => G.lessonNext(newLesson);
   const myLessons = () => Object.values(D.LESSON).filter(G.lessonMine);
   const doneLessons = () => { const d = G.account().handbook || {}; return myLessons().filter((l) => d[l.id]).length; };
   function lessonStrip(b) {
-    const L = lessonsOn() && G.lessonNext(); if (!L) return;
+    lessonsFrom(); const L = lessonsOn() && nextLesson(); if (!L) return;
     b.append(h('button', { class: 'qstrip hb', 'aria-label': `Lesson: ${L.name}`, onclick: () => openLesson(L.id) },
-      h('div', { class: 'qs-l' }, h('div', { class: 'qs' }, h('span', null, L.name), h('b', { class: 'tnum' }, L.n ? `${G.lessonHave(L.id)}/${L.n}` : 'Lesson ›')))));
+      h('div', { class: 'qs-l' }, h('div', { class: 'qs' }, h('span', null, newLesson(L) ? 'New: ' + L.name : L.name), h('b', { class: 'tnum' }, L.n ? `${G.lessonHave(L.id)}/${L.n}` : 'Lesson ›')))));
   }
   function openLesson(id) {
     const L = D.LESSON[id], n = L.n || 1, have = G.lessonHave(id), done = G.lessonDone(id);
+    if (newLesson(L)) { const s = tipState(); s.hbSeen = (s.hbSeen || []).concat([id]); saveTips(s); if (ui.sheet === 'quests') ui.sheetFn(); }
     showDialog([h('h3', null, L.name), h('p', null, L.text),
       h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, L.task), h('b', { class: 'tnum' + (done ? ' gold' : '') }, done ? 'Done' : `${have}/${n}`)),
         h('div', { class: 'ai-row' }, h('span', null, 'Reward'), h('b', { html: moneyHtml(L.pay, false, true) })),
@@ -1340,17 +1346,18 @@
     const d = G.account().handbook || {}, lvl = G.S.player.level, c = D.HANDBOOK.find((x) => x.id === ui.bookCh);
     const mine = (x) => x.lessons.filter(G.lessonMine), did = (x) => mine(x).filter((l) => d[l.id]).length;
     if (!c) {
-      const grid = h('div', { class: 'jr-tiles hb-tiles' }), next = G.lessonNext();
-      for (const x of D.HANDBOOK) {
+      const grid = h('div', { class: 'jr-tiles hb-tiles' }), next = nextLesson(), pg = pageOf('hb', D.HANDBOOK, 12);
+      for (const x of pg.items) {
         const n = mine(x).length, got = did(x), from = Math.min(...mine(x).map((l) => l.lvl));
         grid.append(h('button', { class: 'jr-tile' + (got === n ? ' done' : '') + (next && x.lessons.includes(next) ? ' next' : ''), onclick: () => { ui.bookCh = x.id; ui.sheetFn(); }, 'aria-label': `${x.name}, ${got}/${n}` },
-          h('span', { class: 'jr-ic' }, img(art('icon', x.icon))), h('b', null, x.name), h('span', { class: 'jr-n tnum' }, got === n ? 'Done' : !got && from > lvl ? `Level ${from}` : `${got}/${n}`)));
+          h('span', { class: 'jr-ic' }, img(art('icon', x.icon))), h('b', null, x.name), h('span', { class: 'jr-n tnum' }, mine(x).some(newLesson) ? 'New' : got === n ? 'Done' : !got && from > lvl ? `Level ${from}` : `${got}/${n}`)));
       }
-      b.append(grid);
+      put(b, grid, pg.bar);
     } else {
-      const list = h('div', { class: 'list' });
+      const list = h('div', { class: 'list' }), pg = pageOf('hb_' + c.id, mine(c).sort((x, y) => newLesson(y) - newLesson(x)), 7); // new ones first, seven to a page
       b.append(h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: () => { ui.bookCh = null; ui.sheetFn(); } }, '‹ Chapters'), c.name, h('small', { class: 'tnum' }, `${did(c)}/${mine(c).length}`)), list);
-      for (const l of mine(c)) {
+      if (pg.bar) b.append(pg.bar);
+      for (const l of pg.items) {
         const done = !!d[l.id], low = !done && l.lvl > lvl;
         list.append(h('button', { class: 'row so-row hb-row' + (done ? ' done' : ''), onclick: () => openLesson(l.id) },
           h('div', { class: 'ic' }, h('span', { class: 'hb-box' }, done ? '✓' : '')),
@@ -3290,7 +3297,7 @@
         h('div', { class: 't' }, h('b', { style: { color: conColor(G.REHEARSAL_LVL) } }, `[${G.REHEARSAL_LVL}] The Rehearsal`), h('small', null, 'Bard training · a practice fight')), h('div', { class: 'r' }, '›'))); // #256
       // three short lists, ten to a page: your quests, your bounties, and where new quests are
       const tab = ui.questTab || 'quests', list = h('div', { class: 'list' }), pg = pageOf('quests', qs, 10);
-      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New', '!'], ['book', 'Handbook', `${doneLessons()}/${myLessons().length}`]], tab, (k) => { ui.questTab = k; }));
+      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New', '!'], ['book', 'Handbook', myLessons().some(newLesson) ? 'New' : `${doneLessons()}/${myLessons().length}`]], tab, (k) => { ui.questTab = k; }));
       if (tab === 'new') { questLeads(b); return; }
       if (tab === 'book') { handbookTab(b); return; }
       b.append(list);
@@ -6989,7 +6996,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     G.on('arrive', () => { if (G.S && window.FRIENDS && FRIENDS.on()) FRIENDS.touch(G.S.id); }); // a new place is news for friends
     G.on('arrive', (d) => { closeSheet(); renderSoon(); if (d.first) banner(D.PLACES[d.place].name, D.PLACES[d.place].zone !== D.PLACES[d.place].name ? D.PLACES[d.place].zone : ''); });
     G.on('fightStart', () => { renderSoon(); tip('fight'); });
-    G.on('lesson', (d) => { const n = lessonsOn() && G.lessonNext(); toast(`Lesson done: ${D.LESSON[d.id].name}. +${G.moneyText(D.LESSON[d.id].pay)}`, true); if (n && ui.sheet) return; renderSoon(); });
+    G.on('lesson', (d) => { const n = lessonsOn() && nextLesson(); toast(`Lesson done: ${D.LESSON[d.id].name}. +${G.moneyText(D.LESSON[d.id].pay)}`, true); if (n && ui.sheet) return; renderSoon(); });
     G.on('roll', () => tip('roll'));
     G.on('runUpdate', () => { if (G.S && G.S.run && G.S.run.phase === 'rest') tip('run'); });
     G.on('snow', (Z) => snowArena(Z)); G.on('snowLog', (l) => snowLog(l)); G.on('fireworks', () => fireworks(5)); G.on('lnGuestFirst', () => setTimeout(lnMidnight, 1500)); // Longnight

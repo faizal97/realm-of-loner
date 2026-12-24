@@ -3053,7 +3053,9 @@
   G.writeAccountMarks = (mk) => { const a = G.account(); a.mk = G.mkOf({ mk }); a.marks = G.mkBalance(a.mk); return ls.set(ACCOUNT_KEY, JSON.stringify(a)); };
   // ---- the Handbook (src/data/handbook.js): lessons that end when you do the thing. Done ones are account-wide.
   G.lessonDone = (id) => !!(G.account().handbook || {})[id];
-  const lessonMark = (ids) => { const a = G.account(); a.handbook = Object.assign({}, a.handbook); for (const id of ids) a.handbook[id] = 1; G.saveAccount(a); };
+  // the title needs everything but the optional and the class lessons. Finished once is kept (_all): a lesson added later never takes it back
+  const lessonsLeft = (d) => (d._all ? 0 : Object.values(D.LESSON).filter((l) => !l.quiet && !l.cls && !d[l.id]).length);
+  const lessonMark = (ids) => { const a = G.account(); a.handbook = Object.assign({}, a.handbook); for (const id of ids) a.handbook[id] = 1; if (!lessonsLeft(a.handbook)) a.handbook._all = 1; G.saveAccount(a); };
   // the player just did it: count it, and on the last one mark it, pay it and say so
   G.lessonDo = function (id) {
     const L = D.LESSON[id], P = G.S && G.S.player; if (!L || !P) return;
@@ -3072,14 +3074,13 @@
   G.lessonHave = (id) => { const L = D.LESSON[id], v = (G.S.player.hb || {})[id]; return G.lessonDone(id) ? L.n || 1 : typeof v === 'number' ? v : 0; };
   // a class's own lessons are only for that class
   G.lessonMine = (L) => !L.cls || L.cls.includes(G.S.player.cls);
-  // the lesson to show: the lowest level first, open to you, doable now, not done and not skipped
-  G.lessonNext = () => {
+  // the lesson to show: a new feature's first (isNew, from the screen), then the lowest level, open to you, doable now, not done and not skipped
+  G.lessonNext = (isNew) => {
     const S = G.S, P = S.player, d = G.account().handbook || {}, sk = P.hbSkip || {};
-    return Object.values(D.LESSON).filter((l) => !d[l.id] && !sk[l.id] && !l.quiet && l.lvl <= P.level && G.lessonMine(l) && (!l.can || l.can(P, S))).sort((a, b) => a.lvl - b.lvl)[0] || null;
+    return Object.values(D.LESSON).filter((l) => !d[l.id] && !sk[l.id] && !l.quiet && l.lvl <= P.level && G.lessonMine(l) && (!l.can || l.can(P, S))).sort((a, b) => (isNew ? isNew(b) - isNew(a) : 0) || a.lvl - b.lvl)[0] || null;
   };
   G.lessonSkip = (id) => { const P = G.S.player; P.hbSkip = Object.assign({}, P.hbSkip, { [id]: 1 }); G.save(); emit('change'); };
-  // the title: everything but the optional and the class lessons
-  G.handbookLeft = () => { const d = G.account().handbook || {}; return Object.values(D.LESSON).filter((l) => !l.quiet && !l.cls && !d[l.id]).length; };
+  G.handbookLeft = () => lessonsLeft(G.account().handbook || {});
   // what a fight teaches, read from its events: a red bar you answered, an ability used while lit
   function lessonFight(C) {
     const u = G.pUnit; if (!u) return;
