@@ -2388,7 +2388,7 @@
         setTxt(els.cast.querySelector('b'), ab.name);
       } else if (!els.cast.hidden) els.cast.hidden = true;
     } else if (els.cast) {
-      const c = P.casting;
+      const c = P.casting; paintCraft();
       if (c) {
         if (els.cast.hidden) els.cast.hidden = false;
         els.cast.querySelector('i').style.width = Math.min(100, ((now() - c.start) / (c.end - c.start)) * 100) + '%';
@@ -4385,6 +4385,7 @@
   const finRole = (pick) => { const rs = G.finestRoles(G.S.player.cls) || []; return rs.includes(pick) ? pick : rs.includes(G.role()) ? G.role() : rs[0]; };
   const finTitleName = (id) => { const t = (D.TITLES || []).find((x) => x.id === id); return t ? G.titleName(t, G.S.player.name) : ''; };
   const finEnds = (S) => { if (!S.to) return ''; const end = typeof S.to === 'string' && /^\d{4}-\d\d-\d\d$/.test(S.to) ? new Date(S.to + 'T23:59:59') : new Date(S.to), d = Math.ceil((end - Date.now()) / 86400000); return d > 0 ? ` · Ends in ${d}d` : ''; };
+  const finState = (x) => x.state === 'found' ? (x.blind ? 'Found blind' : 'Found') : x.state === 'seen' ? 'Seen' : x.revealed ? 'Revealed' : x.hinted ? 'Hinted' : 'Unknown';
   function openFinest() {
     if (!finOn()) return;
     if (G.S.player.level < D.LEVEL_CAP) return toast(`Requires level ${D.LEVEL_CAP}.`);
@@ -4404,45 +4405,41 @@
         h('button', { class: 'sec-i', 'aria-label': 'About the title', onclick: () => toast(F.lost && !F.titleEarned /* #593: say why it can't be earned here */
           ? `Missed: a Best piece of ${D.CLASSES[P.cls].name} ${rn} was hinted, revealed, held from before the season or taken from the Account bank. Another character or class can still earn ${tName}.`
           : `Found blind: got this season before any Hint or Reveal on that piece, on any role. Every Best piece of a ${rn} role found blind, on any class, earns ${tName}. Pieces from before the season or the Account bank are Found, not blind. Cosmetic.`, true) }, 'ⓘ')));
-      /* the class tally (#593): every class role finished blind, on any character, a crest in its class colour */
-      b.append(h('div', { class: 'ai-box fin-tally' }, h('div', { class: 'ai-row' }, h('span', null, 'Pathfinder', h('button', { class: 'sec-i', 'aria-label': 'About Pathfinder', onclick: () => toast('Class roles with every Best piece found blind, on any of your characters.', true) }, 'ⓘ')), h('b', { class: 'tnum' }, `${T.done.length}/${T.of}`)),
-        T.done.length ? h('div', { class: 'fin-tally-row' }, ...T.done.map((k) => { const [c, r] = k.split(':'); return h('span', { class: 'fin-crest best', role: 'img', style: `color:${(D.CLASSES[c] || {}).color || ''}`, 'aria-label': `${(D.CLASSES[c] || {}).name || c} ${ROLE_NAME[r] || r}` }, '⛉'); })) : null));
-      b.append(h('div', { class: 'sec-h' }, h('span', null, 'Found', h('button', { class: 'sec-i', 'aria-label': 'About Best and Next best', onclick: () => toast('Best: this season\'s top piece for the slot. Next best: the strongest one from older raids and dungeons.', true) }, 'ⓘ')), h('small', null, ROLE_NAME[role] || role)),
-        h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, finCrest('best'), ' Best'), h('b', { class: 'tnum' }, `${F.found.best}/${tb}`)),
-          h('div', { class: 'ai-row' }, h('span', null, finCrest('until'), ' Next best'), h('b', { class: 'tnum' }, `${F.found.until}/${F.total.until || 0}`))));
-      // a Hint is on the piece (#593): it ends Found blind for every role of the class that lists it, so it asks first
-      // while any of those roles can still be finished blind on this character, and names each
-      const hint = (r) => {
-        const go = () => { closeDialog(); if (!G.finestHint(P.cls, role, r.slot, r.tier)) toast('Already hinted.'); ui.sheetFn(); };
-        const cost = typeof G.finestHintCost === 'function' ? G.finestHintCost(P.cls, role, r.slot, r.tier) : [];
-        if (!cost.length) return go();
-        showDialog([h('h3', null, `Hint: ${D.SLOT_LABEL[r.slot] || r.slot}, ${FIN_TIER[r.tier]}`), h('p', null, 'Ends Found blind on this piece, for every role.'),
-          h('p', null, `Ends on this character: ${cost.map((x) => `${ROLE_NAME[x.role] || x.role} (${finTitleName(x.title)})`).join(', ')}.`),
-          h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: go }, 'Hint'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Cancel'))], true);
+      // three counts, each explained by a tap; Pathfinder is every class role finished blind, on any character (#593)
+      const fact = (label, val, fn) => h('button', { class: 'fin-fact', 'aria-label': `${typeof label === 'string' ? label : ''} ${val}. About it`, onclick: fn }, h('b', { class: 'tnum' }, val), h('small', null, label, ' ⓘ'));
+      const tiers = () => toast('Best: this season\'s top piece for the slot. Next best: the strongest one from older raids and dungeons.', true);
+      b.append(h('div', { class: 'fin-facts' }, fact('Best', `${F.found.best}/${tb}`, tiers), fact('Next best', `${F.found.until}/${F.total.until || 0}`, tiers),
+        fact('Pathfinder', `${T.done.length}/${T.of}`, () => showDialog([h('h3', null, `Pathfinder ${T.done.length}/${T.of}`), h('p', null, 'Class roles with every Best piece found blind, on any of your characters.'),
+          T.done.length ? h('div', { class: 'fin-tally-row' }, ...T.done.map((k) => { const [c, x] = k.split(':'); return h('span', { class: 'fin-crest best', role: 'img', style: `color:${(D.CLASSES[c] || {}).color || ''}`, 'aria-label': `${(D.CLASSES[c] || {}).name || c} ${ROLE_NAME[x] || x}` }, '⛉'); })) : null, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Back')].filter(Boolean), true))));
+      // a piece's card: what is known, and one step further. A Hint is on the piece (#593): it ends Found blind for every
+      // role of the class that lists it, so the card names each role it ends on this character before you tap Hint
+      const card = (slot, tier) => {
+        const x = G.finest(P.cls, role).rows.find((q) => q.slot === slot && q.tier === tier); if (!x) return;
+        const it = x.id && D.ITEMS[x.id], back = h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'), more = (fn) => () => { fn(P.cls, role, slot, tier); ui.sheetFn(); card(slot, tier); };
+        const where = x.where ? aiFact('From', x.where) : null, boss = x.boss ? aiFact('Boss', x.boss) : null, odds = x.boss && x.chance != null ? aiFact('Drops', `${Math.max(1, Math.round(x.chance * 100))}% per kill · group roll`) : null;
+        const facts = where || boss ? h('div', { class: 'ai-box' }, where, boss, odds) : null;
+        if (it) return showDialog([itemTip(G.copyItem ? G.copyItem(it.id) : it, null, null, { noSee: true }), h('div', { class: 'ai-box' }, aiFact('Status', finState(x)), ...(it.source ? [] : [where, boss]) /* the item names them itself */, odds), h('div', { class: 'btn-row' }, back)], true);
+        const cost = x.hinted ? [] : G.finestHintCost(P.cls, role, slot, tier);
+        showDialog([h('h3', null, `${D.SLOT_LABEL[slot] || slot}: ${FIN_TIER[tier]}`), facts || h('p', null, 'Unknown. A Hint names the place it drops.'),
+          cost.length ? h('p', { class: 'red' }, `Ends Found blind on this character: ${cost.map((c) => `${ROLE_NAME[c.role] || c.role} (${finTitleName(c.title)})`).join(', ')}.`) : null,
+          h('div', { class: 'btn-row' }, x.hinted ? h('button', { class: 'btn', onclick: more(G.finestReveal) }, 'Reveal') : h('button', { class: 'btn', onclick: more(G.finestHint) }, 'Hint'), back)].filter(Boolean), true);
       };
-      const reveal = (r) => { if (!G.finestReveal(P.cls, role, r.slot, r.tier)) toast('Already revealed.'); ui.sheetFn(); };
-      const tip = (it) => showDialog([itemTip(G.copyItem ? G.copyItem(it.id) : it, null, null, { noSee: true }), h('button', { class: 'btn alt wide', style: { marginTop: '8px' }, onclick: closeDialog }, 'Close')], true);
-      const row = (r) => {
-        const it = r.id && D.ITEMS[r.id], known = !!it && (r.state !== 'unknown' || r.revealed);
-        const tier = h('span', { class: 'fin-tier ' + r.tier }, finCrest(r.tier), ' ' + FIN_TIER[r.tier]);
-        const lines = [h('small', null, tier, r.where ? ` · ${r.where}` : '')];
-        if (known && r.boss) lines.push(h('small', null, `${r.boss}${r.chance != null ? ` · ${Math.max(1, Math.round(r.chance * 100))}% per kill · group roll` : ''}`));
-        let right = null;
-        if (r.state === 'found') right = h('div', { class: 'fin-st found' }, '✓ Found', r.blind ? h('small', { class: 'fin-blind' }, 'Found blind') : null);
-        else if (r.state === 'seen') right = h('div', { class: 'fin-st' }, 'Seen');
-        else if (r.revealed) right = h('div', { class: 'fin-st' }, 'Revealed');
-        else right = r.hinted ? h('button', { class: 'chip', onclick: () => reveal(r) }, 'Reveal') : h('button', { class: 'chip', onclick: () => hint(r) }, 'Hint');
-        const ic = known ? h('div', { class: 'ic' }, img(art('icon', it.icon))) : h('div', { class: 'ic fin-empty', 'aria-hidden': 'true' });
-        const t = h('div', { class: 't' }, known ? h('b', { class: 'q' + it.q }, it.name) : h('b', { class: 'fin-unk' }, 'Unknown'), ...lines);
-        return known ? h('button', { class: 'row fin-row ' + r.state, onclick: () => tip(it) }, ic, t, right) : h('div', { class: 'row fin-row unknown' }, ic, t, right);
+      // the board: a column per slot, Best over Next best, so every piece is on one screen
+      const socket = (slot, tier) => {
+        const x = F.rows.find((q) => q.slot === slot && q.tier === tier); if (!x) return h('span', { class: 'fin-sock none', 'aria-hidden': 'true' });
+        const it = x.id && D.ITEMS[x.id], st = finState(x);
+        return h('button', { class: `fin-sock ${tier}` + (it ? ' q' + it.q : '') + (x.state === 'found' ? ' found' : it ? ' known' : x.hinted ? ' hinted' : ''), 'aria-label': `${D.SLOT_LABEL[slot] || slot}, ${FIN_TIER[tier]}: ${it ? it.name + ', ' : ''}${st}`, onclick: () => card(slot, tier) },
+          it ? img(art('icon', it.icon)) : h('b', null, '?'), x.state === 'found' ? h('span', { class: 'fin-ok', 'aria-hidden': 'true' }, x.blind ? '⛉' : '✓') : null);
       };
-      b.append(h('div', { class: 'sec-h' }, h('span', null, 'Pieces', h('button', { class: 'sec-i', 'aria-label': 'About Found, Seen and Unknown', onclick: () => toast('Found: you had it this season, on this character. Seen: shown to you in a tooltip. Hint names the place; Reveal the item, boss and drop chance per kill, then the group rolls for it.', true) }, 'ⓘ')), h('small', null, 'tap a piece to inspect')));
-      const slots = [...new Set(F.rows.map((r) => r.slot))];
-      if (!slots.length) b.append(h('p', { class: 'ai-note' }, 'No pieces for this role this season.'));
-      for (const sl of slots) {
-        const rs = F.rows.filter((r) => r.slot === sl).sort((a, c) => (a.tier === 'best' ? 0 : 1) - (c.tier === 'best' ? 0 : 1));
-        b.append(h('div', { class: 'fin-slot' }, h('div', { class: 'fin-slot-h' }, D.SLOT_LABEL[sl] || sl), h('div', { class: 'list' }, ...rs.map(row))));
+      const slots = [...new Set(F.rows.map((x) => x.slot))];
+      if (!slots.length) return b.append(h('p', { class: 'ai-note' }, 'No pieces for this role this season.'));
+      for (let i = 0; i < slots.length; i += 5) {
+        const g = slots.slice(i, i + 5), pad = (a) => a.concat(Array.from({ length: 5 - a.length }, () => h('span'))), line = (tier) => [h('span', { class: 'fin-side ' + tier }, finCrest(tier), h('small', null, FIN_TIER[tier])), ...pad(g.map((sl) => socket(sl, tier)))];
+        b.append(h('div', { class: 'fin-board' }, h('span'), ...pad(g.map((sl) => h('small', { class: 'fin-col' }, D.SLOT_LABEL[sl] || sl))), ...line('best'), ...line('until')));
       }
+      const key = (cls, mark, label) => h('span', null, h('i', { class: 'fin-key ' + cls }, mark), label);
+      b.append(h('div', { class: 'fin-keys' }, key('', '?', 'Unknown'), key('hinted', '?', 'Hinted'), key('found', '✓', 'Found'), key('blind', '⛉', 'Found blind'),
+        h('button', { class: 'sec-i', 'aria-label': 'About the marks', onclick: () => toast('Found: you had it this season, on this character. A dimmed item was Seen in a tooltip or Revealed. Hint names the place; Reveal the item, boss and drop chance per kill, then the group rolls for it.', true) }, 'ⓘ')));
     });
   }
   // ---- the Effects codex (#55): every effect in D.EFFECTS (a new one adds a row), grouped by role, which ones any of your
@@ -4875,7 +4872,7 @@
       h('div', { class: 'cook-gold', style: { left: (z.gold[0] * 100) + '%', width: ((z.gold[1] - z.gold[0]) * 100) + '%' } }),
       h('div', { class: 'cook-burnt', style: { left: (z.burnt * 100) + '%' } }), needle);
     let start = null, done = false, raf = null, shown = 0; // shown: where the needle is on screen; the result is judged there
-    const finish = (q) => { if (done) return; done = true; cancelAnimationFrame(raf); sfx(q === 'burnt' ? 'burnt' : 'sizzle'); closeDialog(); closeSheet(); if (!G.cook(rid, count, q)) return; // a refusal shows only its own red toast (#170)
+    const finish = (q) => { if (done) return; done = true; cancelAnimationFrame(raf); sfx(q === 'burnt' ? 'burnt' : 'sizzle'); closeDialog(); if (!G.cook(rid, count, q)) return; paintCraft(); // a refusal shows only its own red toast (#170)
       toast(q === 'perfect' ? `Perfect! ${it.name}: one extra serving per five.` : q === 'burnt' ? `Burnt: one set of ingredients is lost.` : `${it.name}: a normal batch.`, true); };
     const stop = () => { if (start == null) return; finish(G.cookResult(rid, shown)); };
     const go = h('button', { class: 'btn wide', onclick: () => { if (start == null) { start = performance.now(); go.textContent = 'Take it off the heat!'; const step = () => { const pos = (performance.now() - start) / 1000 / sweep; shown = Math.min(1, pos); needle.style.left = (shown * 100).toFixed(1) + '%'; if (pos >= 1) return finish('burnt'); raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); } else stop(); } }, 'Start cooking');
@@ -4948,6 +4945,14 @@
         h('button', { class: 'btn', onclick: () => { G.unlearnProf(k); closeDialog(); ui.profTab = null; if (ui.sheetFn) ui.sheetFn(); } }, `Unlearn ${i.name}` + (i.skill >= 150 ? ` (${i.skill})` : '')),
         h('button', { class: 'btn alt', onclick: closeDialog }, 'Cancel'))], true);
   }
+  // what is being made, on the Professions screen itself: name, how far the batch is, and this one's progress (#606)
+  function paintCraft() {
+    if (ui.sheet !== 'profs' || !ui.sheetBody) return;
+    const el = ui.sheetBody.querySelector('.pf-cast'); if (!el) return;
+    const c = G.S.player.casting, on = !!c && c.what === 'craft'; if (el.hidden === on) el.hidden = !on; if (!on) return;
+    el.querySelector('i').style.width = Math.max(0, Math.min(100, ((now() - c.start) / (c.end - c.start)) * 100)) + '%';
+    setTxt(el.querySelector('b'), c.total > 1 ? `${c.label} ${c.total - c.left + 1}/${c.total}` : c.label);
+  }
   function openProfessions() {
     ui.profTab = ui.profTab || null;
     openSheet('profs', 'Professions', ' ', (b, title) => {
@@ -4969,7 +4974,7 @@
       put(b, h('div', { class: 'so-line' }, h('b', null, rank || Pd.name), h('button', { class: 'sec-i', 'aria-label': `About ${Pd.name}`, onclick: () => showDialog([h('h3', null, Pd.name), h('p', null, Pd.desc),
         h('div', { class: 'ai-box' }, ...[['Orange', 'always raises your skill'], ['Yellow', 'often'], ['Green', 'rarely'], ['Grey', 'never']].map(([c, t], x) => h('div', { class: 'ai-row' }, h('span', { style: { color: SKILL_COL[x + 1] } }, c), h('b', null, t)))), h('p', null, NOTE[k] || 'Rare recipes drop from dungeon bosses and rares.'), back()], true) }, 'ⓘ'),
         coll ? h('button', { class: 'chip so-end', onclick: () => showDialog([coll, back()], true) }, 'Rewards') : null,
-        D.isSecondary(k) ? null : h('button', { class: 'chip' + (coll ? '' : ' so-end'), onclick: () => unlearnDialog(k) }, 'Unlearn')), profBar(p)); // #145
+        D.isSecondary(k) ? null : h('button', { class: 'chip' + (coll ? '' : ' so-end'), onclick: () => unlearnDialog(k) }, 'Unlearn')), h('div', { class: 'pf-prog' }, profBar(p), h('div', { class: 'castbar pf-cast', hidden: true }, h('i'), h('b')))); paintCraft(); // #145
       // one thing you make, pick or catch: its icon, and its name in the skill colour
       const cell = (it, col, name, onTap, n) => goodCell(it, { cls: 'pf-cell' + (col < 0 ? ' dim' : ''), n, label: name, under: h('span', { class: 'pf-n', style: { color: SKILL_COL[col + 1] } }, name), onTap });
       const facts = (it, name, col, need, rows) => () => showDialog([h('h3', null, name), h('div', { class: 'ai-box' }, aiFact('Needs', `${Pd.name} ${need}`, col < 0), ...rows.map(([l, v]) => aiFact(l, v)), aiFact('Raises your skill', ['not yet', 'always', 'often', 'rarely', 'never'][col + 1])), back()], true);
@@ -4984,11 +4989,15 @@
         return gather(k === 'herbalism' ? 'What you can pick' : 'What you can skin', rows.map(([name, need, sk, item]) => { const col = G.skillColor(p.skill, sk); return cell(D.ITEMS[item], col, name, facts(D.ITEMS[item], name, col, need, [['Gives', D.ITEMS[item].name]])); }));
       }
       const recipes = G.recipesFor(k), colOf = (r) => G.skillColor(p.skill, r.sk), ready = (r) => colOf(r) >= 0 && G.craftable(r.id) > 0;
-      const recipeCard = (r) => {
-        const col = colOf(r), can = G.craftable(r.id), fit = can > 0 && k !== 'cooking' ? G.craftFit(r.id) : can; // #598: Create all counts bag space
-        showDialog([itemTip(G.copyItem(r.makes)), h('div', { class: 'ai-box' }, r.n > 1 ? aiFact('Makes', String(r.n)) : null, ...Object.entries(r.mats).map(([m, n]) => { const have = G.matCount(m); return aiFact(D.ITEMS[m].name, `${have}/${n}`, have < n); })),
-          can > 0 && fit < can ? h('p', { class: 'red' }, fit ? `Bag room: ${fit}/${can}` : 'Bags are full.') : null,
-          col < 0 ? h('p', { class: 'red' }, `Requires ${Pd.name} ${r.sk[0]}.`) : k === 'cooking' ? h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: can < 1, onclick: () => { closeDialog(); openCookBar(r.id, 1); } }, 'Cook'), h('button', { class: 'btn alt', disabled: can < 2, onclick: () => { closeDialog(); openCookBar(r.id, can); } }, `Cook all (${can})`), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back')) : h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: fit < 1, onclick: () => { if (G.craft(r.id, 1) === true) { closeDialog(); closeSheet(); } } }, 'Create'), h('button', { class: 'btn alt', disabled: fit < 2, onclick: () => { if (G.craft(r.id, fit) === true) { closeDialog(); closeSheet(); } } }, fit > 0 ? `Create all (${fit})` : 'Create all'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true);
+      // a recipe's card: pick how many, and the screen stays open while they are made (#606)
+      const recipeCard = (r, want) => {
+        const cook = k === 'cooking', col = colOf(r), can = G.craftable(r.id), max = can > 0 && !cook ? G.craftFit(r.id) : can, n = Math.max(1, Math.min(want || 1, max)); // #598: the most you can make counts bag space
+        const step = (label, to, name) => h('button', { class: 'chip', disabled: to === n || to < 1 || to > max, 'aria-label': name, onclick: () => recipeCard(r, to) }, label);
+        const start = () => { if (cook) { closeDialog(); openCookBar(r.id, n); } else if (G.craft(r.id, n) === true) { closeDialog(); paintCraft(); } };
+        showDialog([itemTip(G.copyItem(r.makes)), h('div', { class: 'ai-box' }, r.n > 1 ? aiFact('Makes', String(r.n * n)) : null, ...Object.entries(r.mats).map(([m, q]) => { const have = G.matCount(m); return aiFact(D.ITEMS[m].name, `${have}/${q * n}`, have < q * n); })),
+          can > 0 && max < can ? h('p', { class: 'red' }, max ? `Bag room: ${max}/${can}` : 'Bags are full.') : null,
+          col < 0 ? h('p', { class: 'red' }, `Requires ${Pd.name} ${r.sk[0]}.`) : max > 1 ? h('div', { class: 'pf-step' }, step('−', n - 1, 'One fewer'), h('b', { class: 'tnum', 'aria-live': 'polite' }, `${n}/${max}`), step('+', n + 1, 'One more'), step('Max', max, `Make ${max}`)) : null,
+          h('div', { class: 'btn-row' }, col < 0 ? null : h('button', { class: 'btn', disabled: max < 1, onclick: start }, `${cook ? 'Cook' : 'Create'}${n > 1 ? ' ' + n : ''}`), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))].filter(Boolean), true);
       };
       // four short lists (v10.21): what you can make now, what still raises your skill (hardest first), grey ones, and what needs more skill (the next one first)
       const LISTS = [['now', 'Ready', recipes.filter(ready)], ['up', 'Skill up', recipes.filter((r) => colOf(r) >= 0 && colOf(r) < 3).sort((a, c) => c.sk[0] - a.sk[0])], ['grey', 'Grey', recipes.filter((r) => colOf(r) === 3)], ['later', 'Locked', recipes.filter((r) => colOf(r) < 0)]];

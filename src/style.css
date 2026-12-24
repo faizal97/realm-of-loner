@@ -454,7 +454,7 @@ img { max-width: 100%; display: block; }
 /* a choice that must stay in reach however long the card above it is (loot roll inspect) */
 .dialog .card .stick-foot { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: var(--panel); border-top: 1px solid var(--edge); display: grid; gap: 8px; }
 .dialog h3 { margin: 0; font: 20px/1.15 var(--display); color: var(--gold); text-align: center; text-wrap: balance; }
-.dialog p { margin: 0; text-align: center; color: var(--text); }
+.dialog p { margin: 0; text-align: center; color: var(--text); } .dialog p.red { color: #ff6a5a; }
 .pop-group { display: grid; gap: 4px; }
 .pop-m { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 3px 10px 3px 8px; border: 1px solid var(--edge); border-left: 3px solid currentColor; border-radius: 4px; background: rgba(0, 0, 0, .22); text-align: left; font: 700 14px/1.25 var(--body); }
 .pop-m .portrait { width: 38px; height: 38px; }
@@ -1320,19 +1320,22 @@ span.wk-medal img { width: 100%; height: 100%; }
 .fin-plate-t b { font: 17px/1.15 var(--display); color: var(--gold); overflow-wrap: anywhere; }
 .fin-plate-t small { font-size: 12px; color: var(--muted); }
 .fin-plate .sec-i { align-self: start; min-width: 32px; min-height: 32px; }
-.fin-slot { display: grid; gap: 4px; }
-.fin-slot + .fin-slot { margin-top: 6px; }
-.fin-slot-h { font: 12px/1 var(--display); color: var(--muted); letter-spacing: .06em; padding-left: 2px; }
-.row.fin-row .t small { white-space: normal; }
-.fin-tier.best { color: var(--gold); }
-.fin-tier.until { color: #c9b48a; }
-.row .ic.fin-empty { background: transparent; border: 1px dashed #6b5430; }
-.fin-unk { color: var(--muted); font-weight: 600; }
-.fin-st { font: 700 12px var(--body); color: var(--muted); text-align: right; }
-.fin-st.found { color: #5fd46a; }
-.fin-blind { display: block; margin-top: 2px; color: var(--gold); font-weight: 700; }
-.fin-row .chip { min-height: 36px; min-width: 64px; }
-/* the Pathfinder tally (#593): one crest per class role finished blind, in its class colour */
+/* the board (v10.21): a column per slot, Best over Next best */
+.fin-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fin-fact { display: grid; justify-items: center; gap: 1px; min-height: 46px; padding: 5px 2px; border: 1px solid #4a3a22; border-radius: 4px; background: #17100a; color: var(--text); cursor: pointer; }
+.fin-fact b { font: 17px/1.1 var(--display); color: var(--gold); } .fin-fact small { font: 600 12px var(--body); color: var(--muted); }
+.fin-board { display: grid; grid-template-columns: 40px repeat(5, minmax(0, 1fr)); gap: 5px 6px; align-items: center; justify-items: center; }
+.fin-col { font: 600 12px/1.1 var(--body); color: var(--muted); text-align: center; white-space: nowrap; }
+.fin-side { display: grid; justify-items: center; font-size: 18px; line-height: 1; } .fin-side small { font: 600 11px/1.1 var(--body); color: var(--gold); text-align: center; } .fin-side.until small { color: #c9b48a; }
+.fin-sock { position: relative; width: 52px; height: 52px; padding: 3px; border: 2px dashed #6b5430; border-radius: 6px; background: radial-gradient(circle at 50% 35%, #221910, #0f0a06); cursor: pointer; }
+.fin-sock.none { visibility: hidden; }
+.fin-sock b { font: 22px/1 var(--display); color: #7a6648; } .fin-sock.hinted { border-color: var(--gold); } .fin-sock.hinted b { color: var(--gold); }
+.fin-sock img { width: 100%; height: 100%; border-radius: 3px; display: block; }
+.fin-sock.known, .fin-sock.found { border-style: solid; } .fin-sock.known img { opacity: .5; }
+.fin-sock.q2 { border-color: var(--q2); } .fin-sock.q3 { border-color: var(--q3); } .fin-sock.q4 { border-color: var(--q4); }
+.fin-ok { position: absolute; right: -4px; bottom: -4px; min-width: 18px; padding: 1px 2px; border-radius: 3px; background: #0b0805; border: 1px solid #6b4f25; font: 700 12px/1.1 var(--body); color: #5fd46a; text-align: center; }
+.fin-keys { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 12px; font: 600 12px var(--body); color: var(--muted); }
+.fin-key { margin-right: 4px; font: 700 14px var(--body); color: #7a6648; } .fin-key.hinted, .fin-key.blind { color: var(--gold); } .fin-key.found { color: #5fd46a; }
 .fin-tally-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; font-size: 18px; }
 
 /* ---------- the main menu (v10.21): your character in the place you left them */
@@ -1782,6 +1785,8 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; } .pager .chip { min-width: 52px; min-height: 36px; padding: 2px; font-size: 18px; } .pager b { font: 700 13px var(--body); color: var(--muted); }
 .qm-price .money { font-size: 12px; }
 .pf-grid { gap: 6px 8px; } .pf-cell { align-content: start; } .pf-cell .slot { width: 48px; height: 48px; } .pf-cell.dim .slot img { opacity: .5; }
+.pf-prog { position: relative; display: grid; align-items: center; min-height: 18px; } .castbar.pf-cast { left: 0; bottom: auto; top: 1px; width: 100%; transform: none; z-index: 1; } .castbar.pf-cast[hidden] { display: none; }
+.pf-step { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0; } .pf-step .chip { min-width: 48px; min-height: 44px; font-size: 17px; } .pf-step b { min-width: 64px; text-align: center; font-size: 18px; }
 .pf-n { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 25px; font: 600 11px/1.15 var(--body); text-align: center; overflow-wrap: anywhere; }
 .ab-tile.dim { opacity: .55; } .pf-tile { min-height: 84px; }
 .tl-tile { min-height: 92px; padding: 6px 3px; } .tl-tile b { font-size: 12.5px; line-height: 1.15; } .tl-tile.has { border-color: #3f7f3f; } .tl-tile.has small { color: #5fd46a; } .tl-tile.max { border-color: #b08a2a; } .tl-tile.max small { color: #ffd84a; }
