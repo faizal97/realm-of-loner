@@ -4464,39 +4464,37 @@
   // ---- the Effects codex (#55): every effect in D.EFFECTS (a new one adds a row), grouped by role, which ones any of your
   // characters owns, and every item that carries it with where it comes from. Facts only, never advice; sources follow
   // the lore bible's Reveals for your level (G.effectSources)
-  const FX_GROUP = { damage: 'Damage', healing: 'Healing', tank: 'Tanking and survival', survival: 'Tanking and survival', resource: 'Resource' };
+  const FX_GROUP = { damage: 'Damage', healing: 'Healing', tank: 'Survival', survival: 'Survival', resource: 'Resource' };
   const effectsOwned = () => { const o = G.ownedEffectItems(), set = new Set(); for (const id in o) set.add(D.ITEMS[id] ? D.ITEMS[id].effect : o[id][0].item.effect); return set; };
   function openEffects() {
+    ui.pages = Object.assign(ui.pages || {}, { effects: 0 });
     openSheet('effects', 'Effects', 'Shared by all your characters', (b, title) => {
-      const owned = G.ownedEffectItems(), have = effectsOwned(), keys = Object.keys(D.EFFECTS);
-      title.querySelector('small').textContent = `Effects you own: ${keys.filter((k) => have.has(k)).length}/${keys.length} · shared by all your characters`;
-      const groups = [...new Set(keys.map((k) => FX_GROUP[D.EFFECTS[k].role] || 'Other'))];
-      for (const g of groups) {
-        const ks = keys.filter((k) => (FX_GROUP[D.EFFECTS[k].role] || 'Other') === g);
-        b.append(h('div', { class: 'sec-h' }, g, h('small', null, `Owned: ${ks.filter((k) => have.has(k)).length}/${ks.length}`)),
-          h('div', { class: 'list' }, ...ks.map((k) => { const F = D.EFFECTS[k];
-            return h('button', { class: 'row', onclick: () => openEffect(k, owned) }, h('div', { class: 'ic' }, img(art('icon', F.icon))),
-              h('div', { class: 't' }, h('b', { class: 'eff' }, F.name), h('small', { style: { whiteSpace: 'normal' } }, `When: ${F.fires}`)),
-              h('div', { class: 'r' }, have.has(k) ? h('span', { style: { color: '#5fd46a' } }, '✓ Owned') : 'Not yet')); })));
-      }
-      b.append(h('p', { class: 'ai-note', style: { marginTop: '8px' } }, 'An item effect is a rule an item adds, paid for with some of the item\'s stats. Tap one for its numbers and every item that carries it.'));
+      const owned = G.ownedEffectItems(), have = effectsOwned(), kind = (k) => FX_GROUP[D.EFFECTS[k].role] || 'Other', keys = Object.keys(D.EFFECTS), kinds = [...new Set(keys.map(kind))];
+      title.querySelector('small').textContent = `Owned: ${keys.filter((k) => have.has(k)).length}/${keys.length} · shared by all your characters`;
+      const pg = pageOf('effects', keys.slice().sort((x, y) => kinds.indexOf(kind(x)) - kinds.indexOf(kind(y))), 12);
+      put(b, h('div', { class: 'so-line' }, h('span', null, 'Tap one for its numbers and items.'), h('button', { class: 'sec-i', 'aria-label': 'About item effects', onclick: () => showDialog([h('h3', null, 'Item effects'), h('p', null, 'An item effect is a rule an item adds, paid for with some of the item\'s stats.'), h('p', null, 'In colour with a ✓: one of your characters owns an item with it. Dimmed: not owned yet.'), h('button', { class: 'btn', onclick: closeDialog }, 'Got it')], true) }, 'ⓘ')),
+        h('div', { class: 'jr-tiles fx-tiles' }, ...pg.items.map((k) => { const F = D.EFFECTS[k], own = have.has(k);
+          return h('button', { class: 'jr-tile fx-tile' + (own ? ' own' : ''), 'aria-label': `${F.name}, ${kind(k)}, ${own ? 'owned' : 'not owned'}`, onclick: () => openEffect(k, owned) }, h('span', { class: 'jr-ic' }, img(art('icon', F.icon)), own ? h('i', { 'aria-hidden': 'true' }, '✓') : null), h('b', { class: 'eff' }, F.name), h('small', null, kind(k))); })), pg.bar);
     });
   }
-  function openEffect(k, owned) {
+  function openEffect(k, owned, at = 0) {
     const F = D.EFFECTS[k], L = G.S.player.level, ids = Object.keys(D.ITEMS).filter((id) => D.ITEMS[id].effect === k);
     // its numbers: your best item with it, else a level-60 drop's
     const mine = Object.values(owned).flat().map((o) => o.item).filter((it) => it.effect === k), score = (it) => (it.lvl || 1) * D.fxGrow(it.fxScale, k);
     const best = mine.sort((a, c) => score(c) - score(a))[0], ref = best || G.copyItem(ids.filter((id) => (D.ITEMS[id].lvl || 1) >= D.LEVEL_CAP).sort()[0] || ids[0]);
     const facts = [`When: ${F.fires}.`, F.cost > 0 ? `Its item gives up ${Math.round(D.effectCost(k) * 100)}% of the stats a plain item like it would have.` : 'Its item keeps all its stats: the price is in the rule itself.'];
-    const rows = ids.map((id) => { const it = D.ITEMS[id], o = owned[id];
+    const rows = ids.slice().sort((x, y) => !!owned[y] - !!owned[x]).map((id) => { const it = D.ITEMS[id], o = owned[id];
       return h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', it.icon))),
         h('div', { class: 't' }, h('b', { class: 'q' + it.q }, it.name), ...G.effectSources(id, L).map((t) => h('small', { style: { whiteSpace: 'normal' } }, t))),
         // the level keeps its place on the right; a long name wraps (#60)
         h('div', { class: 'r' }, h('div', { class: 'tnum' }, `level ${it.lvl || 1}`), o ? h('div', { style: { color: '#5fd46a' } }, '✓ ' + [...new Set(o.map((x) => x.who))].join(', ')) : h('div', null, 'Not owned'))); });
+    // your own items first, three to a page, so the card never scrolls
+    const PER = 3, pages = Math.ceil(rows.length / PER), go = (d) => () => openEffect(k, owned, (at + d + pages) % pages);
     showDialog([h('h3', { class: 'eff' }, F.name), h('p', null, F.desc(ref.lvl || 1, D.fxGrow(ref.fxScale, k))),
       h('p', { class: 'ai-note' }, best ? `At the numbers of your ${best.name}.` : 'At the numbers of a level-60 drop.'),
       h('div', { class: 'ai-box' }, ...facts.map((t) => h('div', null, t))),
-      h('div', { class: 'sec-h' }, 'Items with it', h('small', null, `Owned: ${ids.filter((id) => owned[id]).length}/${ids.length}`)), h('div', { class: 'list' }, ...rows),
+      h('div', { class: 'sec-h' }, 'Items with it', h('small', null, `Owned: ${ids.filter((id) => owned[id]).length}/${ids.length}`)), h('div', { class: 'list' }, ...rows.slice(at * PER, (at + 1) * PER)),
+      ...(pages > 1 ? [h('div', { class: 'pager' }, h('button', { class: 'chip', 'aria-label': 'Previous items', onclick: go(-1) }, '‹'), h('b', { class: 'tnum' }, `Page ${at + 1}/${pages}`), h('button', { class: 'chip', 'aria-label': 'Next items', onclick: go(1) }, '›'))] : []),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: closeDialog }, 'Got it'))], true);
   }
   // ---- Honor ranks (#57): where you are on the ladder and the next step, as bounded numbers; tap for the whole ladder
@@ -5731,17 +5729,18 @@
   // the realm leaderboard: the top 10 and the players around you, never the whole realm
   function openTrialBoard() {
     const T = window.TRIALS, k = T.season(new Date());
-    openSheet('trialboard', 'Realm leaderboard', `${T.name(k)} Trials · simulated players climb all month`, (b) => {
-      const bd = G.trialBoard(), list = h('div', { class: 'list' }), mm = modeMark('trials', 'Trials'); if (mm) b.append(mm);
+    openSheet('trialboard', 'Realm leaderboard', `${T.name(k)} Trials`, (b) => {
+      const bd = G.trialBoard(), list = h('div', { class: 'tb-list' }), tenth = bd.rows.find((r) => r.rank === 10), days = T.daysLeft();
       let prev = 0;
       for (const r of bd.rows) {
-        if (prev && r.rank > prev + 1) list.append(h('div', { class: 'ai-note', style: { textAlign: 'center' } }, '…'));
-        list.append(h('div', { class: 'row' + (r.me ? ' gf-queued' : '') }, h('div', { class: 'ic tnum', style: { fontWeight: 800, fontSize: r.rank >= 100 ? '11px' : '14px' } }, '#' + r.rank),
-          h('div', { class: 't' }, h('b', { style: r.cls && D.CLASSES[r.cls] ? { color: D.CLASSES[r.cls].color } : { color: 'var(--gold)' } }, r.me ? `${r.name} (you)` : r.name), h('small', null, r.cls && D.CLASSES[r.cls] ? D.CLASSES[r.cls].name : '')),
-          h('div', { class: 'r tnum' }, String(r.rating))));
+        if (prev === 10) list.append(h('div', { class: 'tb-cut' }, k === -1 ? 'Top 10' : 'Top 10 at month\'s end: a title')); /* the Preseason gives no title */
+        if (prev && r.rank > prev + 1) list.append(h('div', { class: 'tb-gap', 'aria-hidden': 'true' }, '…'));
+        const C = r.cls && D.CLASSES[r.cls];
+        list.append(h('div', { class: 'tb-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top' : '') }, h('span', { class: 'tnum' }, r.rank), h('b', { style: { color: C ? C.color : 'var(--gold)' } }, r.me ? `${r.name} (you)` : r.name), h('small', null, C ? C.name : ''), h('em', { class: 'tnum' }, r.rating.toLocaleString('en-US'))));
         prev = r.rank;
       }
-      b.append(h('p', { class: 'ai-note' }, `Rank: #${bd.rank}/${bd.of}. Top 10 at month's end earns a title.`), list);
+      put(b, factLine(['Your rank', `${bd.rank}/${bd.of}`], ['Rating', G.trialRating().toLocaleString('en-US')], ['10th place', tenth ? tenth.rating.toLocaleString('en-US') : '-'], ['Ends in', `${days} day${days === 1 ? '' : 's'}`]), list,
+        h('div', { class: 'so-line tb-foot' }, h('span', null, 'The other names are simulated players.'), h('button', { class: 'sec-i', 'aria-label': 'About the leaderboard', onclick: () => showDialog([h('h3', null, 'Realm leaderboard'), h('p', null, 'Your rating adds up your best run in each of this month\'s Trials.'), h('p', null, 'Everyone else is a simulated player, and they climb all month. A new leaderboard starts each month.'), h('button', { class: 'btn', onclick: closeDialog }, 'Got it')], true) }, 'ⓘ')));
     });
   }
   function openTrialHistory() {
