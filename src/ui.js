@@ -272,6 +272,9 @@
   // compact (the player frame): only the two largest coins, so it fits beside the name
   // the group finder's other rows while you're queued (#169): the queue is the reason, not a queue for each of them (#427)
   const queuedChip = () => h('button', { class: 'chip why gf-busy', disabled: true }, 'In another queue');
+  // the header's purse: gold alone once you have any (a tap says the rest), else the two largest coins
+  function purseHtml(c) { const g = G.money(c).g; return g ? `<span class="money tnum"><span class="g">${g.toLocaleString()}g<i class="coin g"></i></span></span>` : moneyHtml(c, true); }
+  function moneyWords(c) { const m = G.money(c), w = [[m.g, 'gold'], [m.s, 'silver'], [m.c, 'copper']].filter(([v]) => v).map(([v, k]) => `${v.toLocaleString()} ${k}`); return w.length ? w.join(' ') : '0 copper'; }
   function moneyHtml(c, compact, noZero) {
     const m = G.money(c);
     let parts = [];
@@ -402,12 +405,20 @@
     const pf = h('div', { class: 'uf' },
       h('div', { class: 'portrait tap', role: 'button', 'aria-label': 'Open Hero', onclick: () => openHero() }, h('div', { class: 'pclip' }, img(art('portrait', looks(P)))), h('span', { class: 'lvl tnum', id: 'pf-lvl' }, P.level)),
       h('div', { class: 'uf-body' },
-        // one line: the name, then (with no target) Rested / In queue, then the buffs (#65: the header is 64 px)
-        h('div', { class: 'uf-namerow' }, h('div', { class: 'uf-name cls-' + P.cls, role: 'button', onclick: (e) => { e.stopPropagation(); toast(G.displayName(), true); } }, G.displayName()), /* shortened with "…" when long; a tap shows it in full (#62) */ (els.pMoney = h('span', { class: 'pmoney' })), (els.pMail = h('button', { class: 'pmail', 'aria-label': 'Mail', onclick: (e) => { e.stopPropagation(); openMail(); } , html: MAIL_SVG })), /* the inbox (#258) */ (els.pChips = h('span', { class: 'uf-chips' })), (els.pBuffs = h('div', { class: 'buffs', role: 'button', 'aria-label': 'Buffs and debuffs', onclick: (e) => { const b = e.currentTarget; if (b.closest('.frames') && (b._all || []).length) { e.stopPropagation(); auraListDialog(b); } } }))), /* in the fight header the strip is one tap: the full list (#272) */
-        (els.pHp = barEl('hp')), (els.pRes = barEl(D.CLASSES[P.cls].resource)),
-        (els.pXp = h('button', { class: 'bar xp xpmain', 'aria-label': 'Experience', onclick: xpDetail }, h('i', { class: 'rest' }), h('i', { class: 'fill' }), h('b', { class: 'tnum' })))));
+        // your name alone (the title is on the Hero sheet, and a tap says it); gold and mail keep the right edge whatever the name's length
+        h('div', { class: 'uf-namerow' }, h('div', { class: 'uf-name cls-' + P.cls, role: 'button', onclick: (e) => { e.stopPropagation(); toast(G.displayName(), true); } }, P.name),
+          (els.pMoney = h('button', { class: 'pmoney', onclick: (e) => { e.stopPropagation(); toast(moneyWords(G.S.player.money), true); } })),
+          (els.pMail = h('button', { class: 'pmail', 'aria-label': 'Mail', onclick: (e) => { e.stopPropagation(); openMail(); }, html: MAIL_SVG }))), /* the inbox (#258) */
+        (els.pHp = barEl('hp')), (els.pRes = barEl(D.CLASSES[P.cls].resource))));
+    // experience: a line along the header's foot, gone at the level cap; a tap opens the details
+    els.pXp = P.level >= D.LEVEL_CAP ? null : h('button', { class: 'bar xp xpmain', 'aria-label': 'Experience', onclick: xpDetail }, h('i', { class: 'rest' }), h('i', { class: 'fill' }), h('b', { class: 'tnum' }));
+    // buffs and debuffs hang under the place line, over the world: yours left, your target's right, so no name or chip
+    // can squeeze them out. A tap on any opens the full list (#272).
+    const strip = (cls) => { const b = h('div', { class: 'buffs ' + cls, role: 'button', 'aria-label': 'Buffs and debuffs' }); b.addEventListener('click', (e) => { if ((b._all || []).length) { e.stopPropagation(); auraListDialog(b); } }, true); return b; };
+    const hud = h('div', { class: 'hud-au' }, (els.pBuffs = strip('mine')), (els.tBuffs = strip('theirs')));
     els.tf = h('div', { class: 'uf target' });
-    f.append(pf, els.tf);
+    f.append(pf, els.tf, hud); if (els.pXp) f.append(els.pXp);
+    const v = G.vitals(); setBar(els.pHp, v.hp, v.maxHp); setBar(els.pRes, v.res, v.maxRes, v.resType === 'mana' ? null : `${Math.round(v.res)}`); /* filled as they are built: a new bar would grow from empty on every redraw */
     renderTarget();
   }
   // the target frame's distance (v10.9): green when your main attacks reach, amber when only some of your abilities do
@@ -434,26 +445,24 @@
     if (C && G.pUnit) {
       u = C.units[G.frameTarget()]; // a healer's picked ally, else the enemy (#155)
     }
-    // no target: your frame spans the header, and Rested / In queue sit in your name row (#65)
-    const P0 = G.S.player;
+    // no target: your frame spans the header (#65)
     els.frames.classList.toggle('solo', !u);
-    // the queue shows with a target too, short ("Queued 3m"), since it's live mid-fight; a tap opens it (#173)
-    if (els.pChips) { els.pChips.innerHTML = ''; els.pChips.append(...[!u && P0.rested > 0 && P0.level < D.LEVEL_CAP ? h('span', { class: 'chip-rest' }, 'Rested') : null,
-      G.S.queue ? h('button', { class: 'chip-queue', 'data-qchip': u ? 'short' : '', onclick: (e) => { e.stopPropagation(); openSocial('group'); } }, u ? queuedShort() : 'In queue') : null].filter(Boolean)); }
+    if (els.tBuffs) { els.tBuffs.innerHTML = ''; els.tBuffs.dataset.k = ''; els.tBuffs._all = null; }
     if (!u) return;
     els.tUid = u.uid;
     const isMob = u.kind === 'mob';
+    if (u.side === 'enemy') tf.classList.add('foe'); /* red health: theirs, never yours */
     const port = h('div', { class: 'portrait' + (isMob ? ' mob' : '') + (u.elite ? ' elite' : '') },
       h('div', { class: 'pclip' }, img(isMob ? mobArt(u.key) : u.kind === 'pet' ? petArt(u) : art('portrait', looks(u.char || u)))),
       h('span', { class: 'lvl tnum', style: { color: isMob ? conColor(u.level) : '#fff' } }, u.boss ? '??' : u.level),
       (els.tDist = h('span', { class: 'dst tnum', hidden: true })));
     tf.append(h('div', { class: 'uf-body' },
       h('div', { class: 'uf-name', style: { textAlign: 'right', color: isMob ? '#ff5b4b' : u.kind === 'pet' ? '#9fd6ff' : 'var(--c-' + u.cls + ')' } }, u.name, !isMob && u.kind !== 'pet' && u.char ? h('small', { class: 'rc' }, raceClass(u.char)) : null),
-      ...botFxLine(u),
+      h('div', { class: 'fxline' }, ...botFxLine(u)),
       (els.tHp = barEl('hp')),
       isMob ? (els.tTele = teleBar('small')) : (els.tTele = null),
-      (els.tCp = h('div', { class: 'cps' })),
-      (els.tBuffs = h('div', { class: 'buffs tbuffs' }))), port);
+      (els.tCp = h('div', { class: 'cps' }))), port);
+    setBar(els.tHp, u.hp, u.maxHp, Math.round((u.hp / u.maxHp) * 100) + '%');
   }
 
   // a group member's effect item (#56): tap their frame and the target shows it, and tapping that opens the item
@@ -657,7 +666,7 @@
     // the strip along the scene's top (#83, the game designer's call): the place name, "N online", the battle speed and the
     // run menu, in every state; no unit is drawn into it (spriteEl, fitBelowStrip)
     const zoneEl = h('div', { class: 'zone', onclick: () => { if (zoneEl.scrollHeight > zoneEl.clientHeight + 1) toast(sub ? `${title} · ${sub}` : title); } }, title, S.run ? null : h('small', null, sub)); // a run: the pull's name is in the panel and behind the progress button
-    sc.append(h('div', { class: 'strip' }, zoneEl, S.run && S.run.phase !== 'done' ? runProgBtn() : h('div', { class: 'online', id: 'online' }), h('div', { class: 'scene-ctl' }, travelBtn(), speedChip(), runMenuBtn())));
+    sc.append(h('div', { class: 'strip' }, zoneEl, S.run && S.run.phase !== 'done' ? runProgBtn() : h('button', { class: 'online', id: 'online', onclick: (e) => { if (!G.S.queue) return; e.stopPropagation(); openSocial('group'); } }), h('div', { class: 'scene-ctl' }, travelBtn(), speedChip(), runMenuBtn())));
     // a name too long for one line wraps to two at a smaller size (#86); past two it ends in … and a tap shows it whole
     requestAnimationFrame(() => { if (zoneEl.isConnected && zoneEl.scrollWidth > zoneEl.clientWidth + 1) zoneEl.classList.add('wrap'); });
     const C = G.fight;
@@ -2283,7 +2292,7 @@
     if (same && ui.moneySeen.v === P.money && el.firstChild) return;
     const d = same ? P.money - ui.moneySeen.v : 0;
     ui.moneySeen = { id: S.id, v: P.money };
-    el.innerHTML = moneyHtml(P.money, true);
+    el.innerHTML = purseHtml(P.money); el.setAttribute('aria-label', 'Money: ' + moneyWords(P.money));
     if (!d) return;
     if (ui.moneyFloat) ui.moneyFloat.remove();
     const f = ui.moneyFloat = h('span', { class: 'moneyfloat' + (d < 0 ? ' out' : ''), html: (d < 0 ? '−' : '+') + moneyHtml(Math.abs(d), false, true) });
@@ -2473,9 +2482,13 @@
     if (gt && P.ghostUntil) setTxt(gt, `Running back to your body... ${Math.ceil((P.ghostUntil - now()) / 1000)}s`);
     const qt = document.getElementById('q-time');
     if (qt && S.queue) setTxt(qt, S.queue.popped ? 'Group ready' : `Waiting ${fmtTime(now() - S.queue.since)} · as ${G.role() === 'tank' ? 'Tank' : G.role() === 'healer' ? 'Healer' : 'Damage'}`);
-    const qc = document.querySelector('[data-qchip="short"]'); if (qc && S.queue && qc.textContent !== queuedShort()) qc.textContent = queuedShort(); // (#173)
+    // the place line's right side: your queue while you wait in one (a tap opens it, mid-fight too, #173), else who is online
     const on = document.getElementById('online');
-    if (on && !on.dataset.t || on && now() - on.dataset.t > 10000) { on.dataset.t = now(); on.textContent = `${B.onlineCount(S, new Date())} online`; }
+    if (on) {
+      const q = !!S.queue; if (on.classList.contains('queued') !== q) { on.classList.toggle('queued', q); on.dataset.t = ''; }
+      if (q) setTxt(on, S.queue.popped ? 'Group ready' : queuedShort());
+      else if (!on.dataset.t || now() - on.dataset.t > 10000) { on.dataset.t = now(); on.textContent = `${B.onlineCount(S, new Date())} online`; }
+    }
     // roll timers
     if (ui.rollEl) {
       ui.rollEl.querySelectorAll('[data-roll]').forEach((b) => { const r = S.run && S.run.rolls[b.dataset.roll]; if (r) b.style.width = Math.max(0, (r.until - now()) / 25000 * 100) + '%'; });

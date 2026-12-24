@@ -79,7 +79,6 @@ img { max-width: 100%; display: block; }
 .au b { font: 700 10px/1 var(--body); color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; margin-top: 1px; }
 .au.soon { animation: auBlink .5s steps(2) infinite; }
 @keyframes auBlink { 50% { opacity: .35; } }
-.tbuffs { justify-content: flex-end; }
 .rowbuffs { grid-column: 1 / -1; }
 .rowbuffs .au, .rowbuffs .au img { width: 16px; }
 .rowbuffs .au img { height: 16px; }
@@ -800,7 +799,7 @@ img { max-width: 100%; display: block; }
 
 /* ---- v9.9 effects ---- */
 /* low health: the screen edges pulse red */
-#app.lowhp::after { content: ''; position: absolute; inset: 0; z-index: 58; pointer-events: none; box-shadow: inset 0 0 80px 18px rgba(220,10,0,.7); animation: lowhp 1.1s ease-in-out infinite alternate; }
+#app.lowhp::after { content: ''; position: absolute; inset: 60px 0 0; /* under the header: your health stays readable */ z-index: 58; pointer-events: none; box-shadow: inset 0 0 80px 18px rgba(220,10,0,.7); animation: lowhp 1.1s ease-in-out infinite alternate; }
 @keyframes lowhp { from { opacity: .35; } to { opacity: 1; } }
 /* cooldown ready: a shine sweeps the button */
 .ab.ready::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.8) 50%, transparent 65%) no-repeat; background-size: 250% 100%; animation: shine .6s ease-out forwards; }
@@ -987,41 +986,47 @@ svg.sym { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: 
 /* ===== Layout A (#65, docs/plans/2026-10-04-main-screen-layout-options.md): the same bands in the same order, each
    smaller, so a healer sees the whole party. Header 115 -> 64 px, scene 225 -> 170 px (at 812 tall), chat one line
    (34 px), party frames compact at the top of the run panel. ===== */
-/* header: one line each for you and your target; with no target your frame spans the width */
-.frames { padding: 4px 8px; gap: 8px; }
+/* header: you, and in a fight your target beside you; the same 60 px in every state, so nothing under it moves */
+.frames { position: relative; z-index: 5; height: 60px; box-sizing: border-box; align-items: start; padding: 4px 8px 0; gap: 10px; }
 .frames.solo { grid-template-columns: 1fr; }
-.frames.solo .uf.target { display: none; }
-.frames .uf { grid-template-columns: 38px 1fr; gap: 6px; }
-.frames .uf.target { grid-template-columns: 1fr 38px; }
-.frames .portrait { width: 38px; height: 38px; }
-.frames .lvl { min-width: 16px; height: 16px; bottom: -3px; left: -3px; font-size: 10px; line-height: 14px; }
+.frames.solo .uf.target, .frames.solo .buffs.theirs { display: none; }
+.frames .uf { grid-template-columns: 44px 1fr; gap: 7px; align-items: start; }
+.frames .uf.target { grid-template-columns: 1fr 44px; }
+.frames .portrait { width: 44px; height: 44px; }
+.frames .lvl { min-width: 18px; height: 16px; bottom: -3px; left: -3px; font-size: 11px; line-height: 14px; }
 .frames .dst { height: 15px; padding: 0 3px; font-size: 10px; line-height: 13px; bottom: auto; top: -3px; right: -3px; } /* above the level pill, not on it */
 .frames .uf-body { gap: 2px; }
-.frames .uf-namerow { align-items: center; gap: 4px; }
-.frames .uf-name { font-size: 12.5px; }
+.frames .uf-namerow { align-items: center; gap: 8px; height: 17px; }
+.frames .uf-name { font-size: 13px; line-height: 17px; }
 .frames .uf.target .uf-name .rc { display: inline; margin-left: 5px; }
-.frames .uf-namerow .buffs { margin: -6px 0; height: 28px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; overflow: hidden; flex: 1 1 0; min-width: 0; cursor: pointer; }
-/* the name keeps its room: buffs take only what is left and fold into "+N" (#270); the strip is one 28 px tap that
-   lists them all, its 14 px chips are not targets of their own (#272) */
-.frames .uf-namerow .uf-name { flex: 0 1 auto; min-width: 48px; }
-.frames .uf-namerow .buffs .au { pointer-events: none; }
-.frames:not(.solo) .pmoney { display: none; } /* with a target the row is about 130 px: gold waits until the fight ends */
-.frames .uf-body > .buffs { height: 16px; margin-top: 0; }
-.frames .buffs .au { width: 14px; }
-.frames .buffs .au img { width: 14px; height: 14px; border-width: 1px; }
-.frames .buffs .au b { display: none; } /* the time left is in the buff's card: tap it */
-.frames .bar.hp { height: 12px; }
-.frames .bar.hp b { font-size: 10px; line-height: 10px; }
-.frames .bar.mana, .frames .bar.rage, .frames .bar.energy { height: 9px; }
-.frames .bar.mana b, .frames .bar.rage b, .frames .bar.energy b { font-size: 8.5px; line-height: 7px; }
-.frames .bar.xpmain { height: 4px; margin-top: 0; }
-.frames .bar.xpmain b { display: none; } /* tap the line for your experience */
-.uf-chips { display: inline-flex; gap: 4px; flex: none; }
-.uf-chips > * { font: 700 11px/16px var(--body); padding: 0 6px; border-radius: 8px; background: #1a1209; border: 1px solid var(--edge); }
-.uf-chips .chip-rest { color: #6fa8ff; }
-.uf-chips .chip-queue { color: var(--gold); position: relative; white-space: nowrap; }
-.uf-chips .chip-queue::after { content: ''; position: absolute; left: -4px; right: -4px; top: -14px; bottom: -14px; } /* a 44 px tap area around the small chip (#173) */
+.frames .pmoney { position: relative; padding: 0; border: 0; background: none; cursor: pointer; }
+.frames .pmoney::before { content: ''; position: absolute; inset: -6px -4px; }
+.frames .pmoney .money { font-size: 13px; }
+.frames .pmail { margin: 0; }
+.frames:not(.solo) .pmoney, .frames:not(.solo) .pmail { display: none; } /* a fight is for your bars: both wait until it ends */
+.frames .bar.hp { height: 16px; }
+.frames .bar.hp b { font-size: 12px; line-height: 15px; }
+.frames .bar.mana, .frames .bar.rage, .frames .bar.energy { height: 12px; }
+.frames .bar.mana b, .frames .bar.rage b, .frames .bar.energy b { font-size: 10.5px; line-height: 11px; }
+.uf.target.foe .bar.hp > i:last-of-type { background: linear-gradient(#ee5a45, #c8301f 55%, #861508); }
+.frames .fxline { height: 14px; order: 3; overflow: hidden; white-space: nowrap; text-align: right; line-height: 14px; } .frames .fxline:empty { display: none; }
 .frames .botfx { display: inline-block; margin-left: 5px; }
+/* a Rogue's combo points sit at the left of the target's name */
+.frames .cps { position: absolute; left: 0; top: 5px; } .frames .uf-body:has(.cps i) > .uf-name { padding-left: 50px; }
+/* experience: a line along the header's foot (blue ahead of it: Rested) */
+.frames .bar.xpmain { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; margin: 0; border: 0; box-shadow: none; overflow: visible; }
+.frames .bar.xpmain::before { content: ''; position: absolute; inset: -5px 0 -5px; }
+.frames .bar.xpmain b { display: none; }
+.frames .xpfloat { right: 8px; }
+/* buffs and debuffs, under the place line and over the world: only the chips take a tap, the rest goes to the world */
+.hud-au { position: absolute; left: 6px; right: 6px; top: calc(100% + 36px); display: flex; gap: 10px; pointer-events: none; }
+.hud-au .buffs { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; margin: 0; height: 36px; overflow: hidden; }
+.hud-au .buffs.theirs { justify-content: flex-end; }
+.hud-au .au { width: 24px; pointer-events: auto; }
+.hud-au .au img, .hud-au .au.more i { width: 24px; height: 24px; }
+.hud-au .au b { font-size: 11px; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px #000; }
+#app.explore .hud-au .buffs.theirs { display: none; }
+@media (max-height: 700px) { .hud-au { top: calc(100% + 34px); } .hud-au .buffs { height: 26px; } .hud-au .au b { position: absolute; left: 0; right: 0; bottom: 1px; margin: 0; text-align: center; } } /* a short world: the time sits on the icon, clear of a boss's red bar */
 /* scene: about a fifth of the screen; the art fills it, and sprites are sized from its height so they shrink with it */
 .scene { aspect-ratio: auto; height: clamp(140px, 21vh, 200px); max-height: none; container-type: size; }
 .scene .bg { object-position: 50% 70%; }
@@ -1100,7 +1105,8 @@ nav.nav { position: relative; z-index: 56; } /* the bottom bar only: list rows a
 .scene .strip .zone small { display: inline; margin: 0 0 0 6px; }
 .scene .strip .zone.wrap { white-space: normal; font-size: 12px; line-height: 1.05; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* #86: two lines, then … */
 .scene .strip .zone.wrap small { font-size: 10px; margin-left: 4px; }
-.scene .strip .online { position: static; flex: none; }
+.scene .strip .online { position: relative; top: auto; right: auto; flex: none; padding: 0; border: 0; background: none; }
+.scene .strip .online.queued { align-self: stretch; padding: 0 8px; color: var(--gold); cursor: pointer; }
 .scene .strip .scene-ctl { display: flex; flex: none; align-self: stretch; }
 .scene .strip .scene-ctl > button { position: relative; top: auto; right: auto; left: auto; height: 100%; min-width: 44px; width: auto; border: 0; border-left: 1px solid var(--edge); border-radius: 0; background: transparent; }
 .scene .strip .run-menu::before { display: none; }
@@ -1568,8 +1574,8 @@ span.wk-medal img { width: 100%; height: 100%; }
 .fightview .panel .pfr .rc { display: none; }
 .fightview .panel .pfr .rowbuffs { width: 45px; }
 .fightview .ev-lantern { display: none; }
-.fightview .tip-card { top: 98px; } /* over the sky, above the fighters */
-.fightview .toasts { top: 100px; }
+.fightview .tip-card { top: 134px; } /* over the sky, above the fighters */
+.fightview .toasts { top: 136px; }
 .fv-row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .fv-foes { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .fv-foes::-webkit-scrollbar { display: none; }
