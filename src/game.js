@@ -769,12 +769,12 @@
     const P = G.S.player;
     if (where === 'equip') { if (!G.canLock(P.equip[key])) return false; P.equip[key] = withLock(P.equip[key], on); }
     else { const b = P.bags[key]; if (!b || !G.canLock(b.item)) return false; b.item = withLock(b.item, on); }
-    emit('change'); G.save(); return true;
+    if (on) G.lessonDo('lock'); emit('change'); G.save(); return true;
   };
   G.lockWorn = function () {
     const P = G.S.player; let n = 0;
     for (const s of D.GEAR_SLOTS) if (P.equip[s] && !P.equip[s].lock) { P.equip[s] = withLock(P.equip[s], true); n++; }
-    if (n) { emit('change'); G.save(); }
+    if (n) { G.lessonDo('lock'); emit('change'); G.save(); }
     return n;
   };
   // buyback (beta.3): the last 12 sales can be bought back at any vendor for what they sold for
@@ -966,7 +966,7 @@
     P.talents = P.talents || {}; P.talents[id] = (P.talents[id] || 0) + 1;
     const { t } = G.talentInfo(P.cls, id);
     sys(`You learned ${t.name} (rank ${P.talents[id]}/${t.ranks}).`);
-    G.save(); emit('change');
+    G.lessonDo('talent'); G.save(); emit('change');
   };
   G.respecCost = () => RESPEC_COST[Math.min(RESPEC_COST.length - 1, G.S.flags.respecs || 0)];
   G.resetTalents = function () {
@@ -1175,7 +1175,7 @@
   G.takeTrophy = function (key) {
     const list = G.trophyList(); if (!key || !list.some((x) => x.key === key)) return false;
     const a = G.account(), t = a.trophies = a.trophies || {}; if (t[key]) return false;
-    t[key] = { by: G.S.player.name, at: now() }; G.saveAccount(a);
+    t[key] = { by: G.S.player.name, at: now() }; G.saveAccount(a); G.lessonDo('trophy');
     const n = G.trophyCount(), T = D.TITLES.find((x) => x.id === 'biggame');
     loot(`Trophy: ${D.MOBS[key].name}, ${n} of ${list.length} (Hero → Journey → Trophies).`);
     if (n === G.TROPHY_TITLE && T) loot(`${n} trophies: new title "${G.titleName(T, G.S.player.name)}".`);
@@ -1263,7 +1263,7 @@
     const S = G.S;
     S.player.guild = g; if (S.soc) S.soc.applied = null; // joining withdraws an application elsewhere (#416)
     for (const m of S.chat) if (m.act && m.act.state === 'open' && (m.act.kind === 'guild_invite' || m.act.kind === 'guild_apply')) m.act.state = 'expired'; // other guilds' offers lapse (#592)
-    sys(`You have joined ${B.GUILDS[g]}.`);
+    G.lessonDo('guild'); sys(`You have joined ${B.GUILDS[g]}.`);
     const mates = S.bots.filter((b) => b.guild === g && B.isOnline(b, new Date()));
     mates.slice(0, 3).forEach((b, i) => S.pending.push({ at: now() + 1200 + i * 2200, bot: b.id, ch: 'guild', text: cpick(['welcome!', 'welcome :)', 'hi!', 'o/', 'welcome to the guild']) }));
   };
@@ -1333,12 +1333,12 @@
     if (!P.riding) return toast('Learn Riding first.');
     if (M.marks) { // a Mentor Quartermaster mount (#506): Mentor Marks, every character on the account
       const a = G.account(), c = G.qmPrice(M.marks, 'mount:' + key); if (a.marks < c) return toast(`You need ${c} Mentor Marks.`);
-      a.marks -= c; a.mounts = (a.mounts || []).concat([key]); G.markPaid(a, 'mount:' + key, c); G.saveAccount(a); P.mounts.push(key); P.mount = key;
+      a.marks -= c; a.mounts = (a.mounts || []).concat([key]); G.markPaid(a, 'mount:' + key, c); G.saveAccount(a); P.mounts.push(key); P.mount = key; G.lessonDo('mount'); G.lessonDo('marks');
       loot(`You bought a ${M.name} for every character.`); emit('change'); G.save(); return;
     }
     if (M.swift && !P.expertRiding) return toast('Learn Expert Riding first.');
     if (P.money < M.cost) return toast(`You need ${G.moneyText(M.cost)}.`);
-    P.money -= M.cost; P.mounts.push(key); P.mount = key;
+    P.money -= M.cost; P.mounts.push(key); P.mount = key; G.lessonDo('mount');
     loot(`You bought a ${M.name}. Every road is ${Math.round((1 - G.rideSpeed()) * 100)}% faster now.`); emit('change'); G.save();
   };
   G.refreshAccountMounts = function () { const P = G.S.player, a = G.account(); P.mounts = P.mounts || []; for (const k of a.mounts || []) if (D.MOUNTS[k] && !P.mounts.includes(k)) P.mounts.push(k); };
@@ -1405,7 +1405,7 @@
     const r = G.route(P.place, dest);
     if (!r) return toast(`There's no way from here to ${D.PLACES[dest].name}.`);
     G.travelTo(r.path[1]);
-    if (P.travel) { P.route = r.path.slice(2); if (P.route.length) sys(`Route to ${D.PLACES[dest].name}: ${r.path.slice(1).map((p) => D.PLACES[p].name).join(' → ')}.`); }
+    if (P.travel) { P.route = r.path.slice(2); if (P.route.length) G.lessonDo('route'); if (P.route.length) sys(`Route to ${D.PLACES[dest].name}: ${r.path.slice(1).map((p) => D.PLACES[p].name).join(' → ')}.`); }
   };
   G.travelTo = function (dest, keepRoute) {
     const S = G.S, P = S.player;
@@ -1503,6 +1503,7 @@
       if (c.what === 'hearth') { P.place = P.bind; P.hearthAt = t + 15 * 60000; arrive(); G.lessonDo('waystone'); }
       if (c.what === 'summon' && c.pet === 'beast') { P.pet.hp = null; sys(`${P.pet.name} is back on its feet.`); }
       else if (c.what === 'summon') { P.pet = { type: c.pet, name: pick(D.PETS[c.pet].names), hp: null }; sys(`${P.pet.name} the ${D.PETS[c.pet].name} answers your call.`); }
+      if (c.what === 'summon' || c.what === 'tame') G.lessonDo('pet');
       if (c.what === 'tame') {
         const W = placeState(P.place); const m = W.mobs.find((x) => x.id === c.mobId);
         if (m) { m.state = 'dead'; m.until = t + rnd(15, 28) * 1000; }
@@ -1848,13 +1849,13 @@
     pruneBounties(); // an earlier day's bounty has lapsed and no longer takes a place (#154)
     if (G.bountiesHeld() >= 6) return toast('You can hold 6 bounties at a time.');
     P.bounty[b.id] = { mob: b.mob, n: b.n, prog: 0, done: false, weekly: b.weekly, day: b.weekly ? weekKey() : dayKey(), reward: { xp: b.xp, money: b.money, marks: b.marks } };
-    sys(`Bounty accepted: ${b.n} ${D.MOBS[b.mob].name}.`); toast('Bounty accepted: added to your Quest Log.'); emit('change'); // #135: a sign where you tapped
+    G.lessonDo('bounty'); sys(`Bounty accepted: ${b.n} ${D.MOBS[b.mob].name}.`); toast('Bounty accepted: added to your Quest Log.'); emit('change'); // #135: a sign where you tapped
   };
   // what a bounty pays besides money (#184): XP below 60; at 60 the XP becomes +1 Mentor Mark, so nothing says "0 XP"
   G.bountyPay = (rw, weekly) => (G.S.player.level >= D.LEVEL_CAP ? { xp: 0, marks: (rw.marks || 0) + 1 } : { xp: rw.xp || 0, marks: rw.marks || 0 });
   G.turnInBounty = function (b) {
     const P = G.S.player, st = (P.bounty || {})[b.id]; if (!st || st.prog < st.n || st.done) return;
-    st.done = true;
+    st.done = true; G.lessonDo('bounty_done');
     P.money += st.reward.money; sys(`Bounty complete: ${D.MOBS[st.mob].name}. You receive ${G.moneyText(st.reward.money)}.`);
     const pay = G.bountyPay(st.reward, st.weekly), xp = pay.xp ? G.gainXp(pay.xp, false) || 0 : 0;
     if (pay.marks) G.addMarks(pay.marks, st.weekly ? 'weekly bounty' : 'bounty');
@@ -2020,6 +2021,7 @@
     o.state = 'fight';
     const u = E.mobUnit(o.key, o.level, { hp: G.PACK.hp, dmg: G.PACK.dmg }); u.inst = o; u.packXp = G.PACK.xp;
     E.addEnemy(C, u); C.opts.killOrder = 'spread';
+    G.lessonDo('pull');
     C.events.push({ type: 'join', uid: u.uid });
     if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info('Added enemies are weaker and give less XP.'); }
     G.emitChange();
@@ -2051,7 +2053,7 @@
     if (pack) {
       for (const o of pack.slice(1)) { o.state = 'fight'; const ou = E.mobUnit(o.key, o.level, pm); ou.inst = o; ou.packXp = G.PACK.xp; E.addEnemy(G.fight, ou); }
       G.fight.opts.killOrder = 'spread'; // the group's bots spread their attacks, as a player who pulled a pack for area attacks
-      G.fight.packed = pack.length;
+      G.fight.packed = pack.length; if (pack.length > 1) G.lessonDo('pull');
       if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info(`Pack of ${pack.length}: each weaker, less XP.`); }
     }
     // a party pulls more: each extra member usually brings another nearby creature into it
@@ -2102,7 +2104,7 @@
     const S = G.S, C = G.fight;
     S.healPick = m && !G.isHealPick(m) ? pickKey(m) : null; S.healPickName = S.healPick ? m.name : null;
     if (C) { const u = S.healPick && C.allies.find((x) => x.memberRef && pickKey(x.memberRef) === S.healPick); C.allyTarget = u && !u.dead ? u.uid : null; }
-    emit('target'); emit('change');
+    if (S.healPick) G.lessonDo('heal'); emit('target'); emit('change');
   };
   function healPickLost(name, why) { const S = G.S; S.healPick = null; S.healPickName = null; if (G.fight) G.fight.allyTarget = null; const t = `${name} ${why}. Heals go to you.`; sys(t); info(t); emit('target'); emit('change'); }
   // at the start of a pull: the kept pick is selected again, or lost with a note when the member is dead
@@ -2186,7 +2188,7 @@
     E.writeBack(C, G.pUnit, now());
     G.fight = null; G.pUnit = null;
     if (R && R.done) {
-      P.rehearsed = true;
+      P.rehearsed = true; G.lessonDo('rehearse');
       sys('The Rehearsal completed.');
       const m = G.questMoney(G.REHEARSAL_LVL); P.money += m; sys(`Received ${G.moneyText(m)}.`);
       G.gainXp(G.questXpFor({ lvl: G.REHEARSAL_LVL }), false);
@@ -2398,7 +2400,7 @@
     const b = G.abank(); AB.deposit(b, JSON.parse(JSON.stringify(x.item)), x.n, G.stackable(x.item));
     if (AB.slots(b) > G.abankSlots(b)) { toast('The account bank is full.'); return false; }
     if (!abankSave(b)) { toast("Couldn't save. Nothing moved."); return false; } // storage full: the bags keep it
-    P.bags.splice(idx, 1); G.save(); emit('change'); return true; // the account bank, then the bags
+    P.bags.splice(idx, 1); G.lessonDo('abank'); G.save(); emit('change'); return true; // the account bank, then the bags
   };
   G.abankWithdraw = function (key, most) { // most: take at most this many (one shown stack of 20)
     const b = G.abank(), row = AB.view(b).find((g) => g.key === key); if (!row) return false;
@@ -2552,7 +2554,7 @@
     emit('mail');
   };
   G.mailUnread = () => G.mail().filter((m) => !m.read).length;
-  G.mailRead = function (id) { const m = G.mail().find((x) => x.id === id); if (m && !m.read) { m.read = true; emit('mail'); } };
+  G.mailRead = function (id) { const m = G.mail().find((x) => x.id === id); if (m && !m.read) { m.read = true; G.lessonDo('mail'); emit('mail'); } };
   G.mailReadAll = function () { let n = 0; for (const m of G.mail()) if (!m.read) { m.read = true; n++; } if (n) emit('mail'); };
   // a mailbox stands in every town: any safe place with an inn, and every place in a capital
   G.mailboxAt = (placeId) => { const p = D.PLACES[placeId]; return !!(p && p.safe && (p.inn || p.city)); };
@@ -2641,7 +2643,7 @@
     if (P.level < R.lvl) return toast(`Requires level ${R.lvl}.`);
     if (profs[id] && profs[id].skill < R.skill) return toast(`Requires ${R.skill} skill in ${D.PROFESSIONS[id].name}.`);
     if (P.money < R.cost) return toast(`You need ${G.moneyText(R.cost)}.`);
-    P.money -= R.cost;
+    P.money -= R.cost; G.lessonDo('prof');
     if (!profs[id]) profs[id] = { skill: 1, max: R.max, known: [] }; else profs[id].max = R.max;
     loot(`You are now a${R.name[0] === 'A' ? 'n' : ''} ${R.name} in ${D.PROFESSIONS[id].name} (skill up to ${R.max}).`);
     emit('change'); G.save();
@@ -2729,7 +2731,7 @@
     if (got > 0 && G.addItem(G.copyItem(N.item), got)) loot(`You receive item: ${B.link(D.ITEMS[N.item].name, D.ITEMS[N.item].q)}${got > 1 ? ' x' + got : ''}.`);
     if (got < n) info(`Bags full. Lost: ${D.ITEMS[N.item].name} x${n - got}.`);
     if (N.extra && Math.random() < N.extra[1] && G.addItem(G.copyItem(N.extra[0]), 1)) loot(`You receive item: ${B.link(D.ITEMS[N.extra[0]].name)}.`);
-    skillUp(N.prof, G.skillColor(p.skill, G.nodeSk(N)));
+    G.lessonDo('gather'); skillUp(N.prof, G.skillColor(p.skill, G.nodeSk(N)));
     emit('lootGain', { items: 1, got: [D.ITEMS[N.item]] });
   }
   // --- skinning happens as you loot a beast; linen and wool come from humanoids
@@ -2827,7 +2829,7 @@
     if (D.GEAR_SLOTS.includes(it.slot)) { it.id = r.makes; it.crafter = P.name; }
     if (!G.addItem(it, r.n + extra)) { for (const m in r.mats) { if (fromBank[m]) putStack(G.S.player.bank, G.copyItem(m), fromBank[m]); if (r.mats[m] > fromBank[m] && !G.addItem(G.copyItem(m), r.mats[m] - fromBank[m])) { G.S.player.bank = G.S.player.bank || []; putStack(G.S.player.bank, G.copyItem(m), r.mats[m] - fromBank[m]); sys(`${D.ITEMS[m].name} x${r.mats[m] - fromBank[m]} went to your bank: no room in your bags.`); } } /* a refund that no longer fits the bags (an old stack over 20) goes to the bank, never lost (#548) */ c.made--; craftStopped(c); return; }
     loot(`You create: ${B.link(it.name, it.q)}${r.n + extra > 1 ? ' x' + (r.n + extra) : ''}${extra ? ' (Perfect)' : ''}.`);
-    skillUp(r.prof, G.skillColor(p.skill, r.sk));
+    if (r.prof === 'cooking') G.lessonDo('cook'); else G.lessonDo('craft'); skillUp(r.prof, G.skillColor(p.skill, r.sk));
     G.S.stats = G.S.stats || {}; G.S.stats.crafted = (G.S.stats.crafted || 0) + 1;
     if (c.left > 1 && G.craftable(c.rid) > 0) { if (G.bagsFull(D.ITEMS[r.makes]) && !P.bags.some((b) => b.item.id === r.makes && b.n < STACK)) craftStopped(c); else P.casting = Object.assign({}, c, { left: c.left - 1, start: now(), end: now() + 1500 }); }
   }
@@ -2893,7 +2895,7 @@
   function fishDone(result, id) {
     const P = G.S.player, F = P.fishing; if (!F) return;
     P.fishing = Object.assign({}, F, { phase: 'done', result, caught: id || null, at: now() });
-    if (id) {
+    if (id) { G.lessonDo('fish');
       if (G.addItem(G.copyItem(id), 1)) loot(`You catch ${B.link(D.ITEMS[id].name, D.ITEMS[id].q)}.`); else info(`Bags full: the ${D.ITEMS[id].name} got away.`);
       const need = F.fish.need, p = G.profs().fishing; skillUp('fishing', G.skillColor(p.skill, [need, need + 25, need + 50, need + 100]));
       emit('lootGain', { items: 1, got: [D.ITEMS[id]] });
@@ -2954,7 +2956,7 @@
     const b = id ? P.bags.find((x) => x.item.id === id && x.item.slot === 'potion') : kind ? G.bestPotion(kind) : (G.bestPotion('heal') || G.bestPotion('mana')); if (!b) return toast('You have no potions.');
     const it = b.item, isHeal = !!it.heal, amt = rint((it.heal || it.mana)[0], (it.heal || it.mana)[1]);
     if (!isHeal && D.CLASSES[P.cls].resource !== 'mana') return toast('You have no mana to restore.');
-    G.removeItem(it.id, 1); P.potionAt = now() + POTION_CD;
+    G.removeItem(it.id, 1); P.potionAt = now() + POTION_CD; G.lessonDo('potion');
     if (G.fight && G.pUnit) { const u = G.pUnit; if (isHeal) u.hp = Math.min(u.maxHp, u.hp + amt); else if (u.resType && u.resType !== 'mana') u.savedMana = Math.min(u.st.maxMana, (u.savedMana || 0) + amt); else u.res = Math.min(u.maxRes, u.res + amt); } /* in a form, mana goes to the mana it keeps, never to its rage or energy (#601) */
     else { const v = G.vitals(); if (isHeal) P.hp = Math.min(v.maxHp, P.hp + amt); else P.res = Math.min(v.maxRes, P.res + amt); }
     emit(isHeal ? 'selfheal' : 'change', amt); sys(`${it.name}: +${amt} ${isHeal ? 'health' : 'mana'}.`);
@@ -3065,14 +3067,37 @@
   // what this save already proves, marked without pay (as a character is loaded)
   G.lessonProve = function () {
     const S = G.S, P = S && S.player; if (!P) return;
-    const ids = Object.keys(D.LESSON).filter((id) => !G.lessonDone(id) && D.LESSON[id].had(P, S)); if (ids.length) lessonMark(ids);
+    const ids = Object.keys(D.LESSON).filter((id) => !G.lessonDone(id) && D.LESSON[id].had(P, S, G.account())); if (ids.length) lessonMark(ids);
   };
   G.lessonHave = (id) => { const L = D.LESSON[id], v = (G.S.player.hb || {})[id]; return G.lessonDone(id) ? L.n || 1 : typeof v === 'number' ? v : 0; };
-  // the lesson to show: the first one open at your level that isn't done
-  G.lessonNext = () => { const d = G.account().handbook || {}; return Object.values(D.LESSON).find((l) => !d[l.id] && l.lvl <= G.S.player.level) || null; };
+  // a class's own lessons are only for that class
+  G.lessonMine = (L) => !L.cls || L.cls.includes(G.S.player.cls);
+  // the lesson to show: the lowest level first, open to you, doable now, not done and not skipped
+  G.lessonNext = () => {
+    const S = G.S, P = S.player, d = G.account().handbook || {}, sk = P.hbSkip || {};
+    return Object.values(D.LESSON).filter((l) => !d[l.id] && !sk[l.id] && !l.quiet && l.lvl <= P.level && G.lessonMine(l) && (!l.can || l.can(P, S))).sort((a, b) => a.lvl - b.lvl)[0] || null;
+  };
+  G.lessonSkip = (id) => { const P = G.S.player; P.hbSkip = Object.assign({}, P.hbSkip, { [id]: 1 }); G.save(); emit('change'); };
+  // the title: everything but the optional and the class lessons
+  G.handbookLeft = () => { const d = G.account().handbook || {}; return Object.values(D.LESSON).filter((l) => !l.quiet && !l.cls && !d[l.id]).length; };
+  // what a fight teaches, read from its events: a red bar you answered, an ability used while lit
+  function lessonFight(C) {
+    const u = G.pUnit; if (!u) return;
+    for (const e of C.events) {
+      if (e.type === 'tele' && ((['dodge', 'brace'].includes(e.what) && e.tgt === u.uid) || (['cut', 'kick', 'mend'].includes(e.what) && e.by === u.uid))) G.lessonDo('redbar');
+      else if (e.type === 'proc' && e.src === u.uid && e.ab) (C.lit = C.lit || {})[e.ab] = C.t;
+      else if (e.type === 'ability' && e.src === u.uid && C.lit && C.t - C.lit[e.ab] < 15) { delete C.lit[e.ab]; G.lessonDo('glow'); }
+    }
+  }
+  G.on('runComplete', (d) => {
+    const A = D.ACTIVITIES[d.act] || {}, R = G.S.run || {};
+    if (A.dungeon) { if ((A.size || 5) > 5) G.lessonDo('raid'); else G.lessonDo('dungeon'); } if (R.hard) G.lessonDo('hard'); if (R.trial) G.lessonDo('trial');
+  });
+  G.on('finestFound', () => G.lessonDo('finest'));
   G.on('kill', () => G.lessonDo('fight'));
   G.on('questAccept', () => G.lessonDo('quest_take'));
   G.on('questDone', (d) => { if (d && D.QUESTS[d.qid]) G.lessonDo('quest_done'); });
+  G.on('questDone', () => { if (Object.keys(D.LEGENDS || {}).some(G.legendUnlocked)) G.lessonDo('legend'); });
   G.on('equipped', () => G.lessonDo('equip'));
   G.on('sold', (d) => { if (!d || !d.grey || !(G.S.flags || {}).autoJunk) G.lessonDo('sell'); }); // the auto-sell setting isn't the player selling
   G.on('bought', (d) => { if (d && d.money) G.lessonDo('buy'); });
@@ -3080,7 +3105,7 @@
   // the nearest place you can reach where test(place) holds: { place, secs }
   G.nearestWhere = function (test) {
     const dist = G.travelTimes(G.S.player.place); let best = null;
-    for (const p in dist) if (test(D.PLACES[p]) && !G.enemyTown(p) && (!best || dist[p] < best.secs)) best = { place: p, secs: Math.round(dist[p]) };
+    for (const p in dist) if (test(D.PLACES[p], p) && !G.enemyTown(p) && (!best || dist[p] < best.secs)) best = { place: p, secs: Math.round(dist[p]) };
     return best;
   };
   G.addMarks = function (n, why) { const a = G.account(); a.marks += n; G.saveAccount(a); if (G.S && G.S.run) G.S.run.gotMarks = (G.S.run.gotMarks || 0) + n; loot(`+${n} Mentor Marks${why ? ' (' + why + ')' : ''}. You have ${a.marks}.`); };
@@ -3133,7 +3158,7 @@
     const a = G.account(), lk = place + ':' + key; a.looks = a.looks || [];
     if (a.looks.includes(lk)) { toast('You have this look.'); return false; }
     const c = G.qmPrice(L.cost, 'look:' + lk); if (a.marks < c) { toast(`You need ${c} Mentor Marks.`); return false; }
-    a.marks -= c; a.looks.push(lk); G.markPaid(a, 'look:' + lk, c); G.saveAccount(a); loot(`New look: ${L.name}. It is in your wardrobe.`); emit('change'); G.save(); return true;
+    a.marks -= c; a.looks.push(lk); G.markPaid(a, 'look:' + lk, c); G.saveAccount(a); G.lessonDo('marks'); loot(`New look: ${L.name}. It is in your wardrobe.`); emit('change'); G.save(); return true;
   };
   // ---- Renown (#504, docs/plans/2026-11-07-currency-sinks-design.md §4): an endless account rank bought with Marks and gold
   // together. Rank r costs RENOWN_MARKS and RENOWN_GOLD times (1 + r/10): a straight line, so the next rank always stays
@@ -3147,7 +3172,7 @@
     const a = G.account(), r = (a.renown || 0) + 1, c = G.renownCost(r), P = G.S.player;
     if (a.marks < c.marks) { toast(`You need ${c.marks} Mentor Marks.`); return false; }
     if (P.money < c.gold) { toast(`You need ${G.moneyText(c.gold)}.`); return false; }
-    a.marks -= c.marks; P.money -= c.gold; a.renown = r; G.markPaid(a, 'renown:' + r, c.marks); G.saveAccount(a);
+    a.marks -= c.marks; P.money -= c.gold; a.renown = r; G.markPaid(a, 'renown:' + r, c.marks); G.saveAccount(a); G.lessonDo('renown');
     const got = [`dye: ${D.dye(r).name}`]; if (r % 5 === 0) got.push(`title tier: ${G.titleName(D.TITLES.find((t) => t.id === 'renowned'), P.name)}`); if (r % 10 === 0) got.push(`mount tint ${r / 10}`);
     loot(`Renown ${r}. New ${got.join(', ')}.`); emit('change'); G.save(); return true;
   };
@@ -3199,7 +3224,7 @@
     const owned = a.heirlooms.includes(id);
     if (G.bagsFull()) return toast('Bags are full.'); // before any Marks are taken, so a full bag costs nothing (#87)
     if (!owned) { if (a.marks < H.cost) return toast(`You need ${H.cost} Mentor Marks.`); a.marks -= H.cost; a.heirlooms.push(id); G.markPaid(a, 'heirloom:' + id, H.cost); G.saveAccount(a); }
-    G.addItem(G.makeHeirloom(id, G.S.player.level), 1);
+    if (!owned) G.lessonDo('marks'); G.addItem(G.makeHeirloom(id, G.S.player.level), 1);
     loot(owned ? `You take a copy of ${B.link(H.name, 5)}.` : `You bought ${B.link(H.name, 5)} for ${H.cost} Mentor Marks. Every character can take a copy.`);
     emit('change');
   };
@@ -3273,7 +3298,7 @@
     if (key === 'hidden' && place !== 'back' && place !== 'ranged') return false;
     if (key && key !== 'hidden' && !G.wardrobeOptions(place).some((o) => o.key === key)) return false;
     P.wardrobe = Object.assign({}, P.wardrobe); if (key) P.wardrobe[place] = key; else delete P.wardrobe[place];
-    G.save(); emit('change'); return true;
+    if (key) G.lessonDo('look'); G.save(); emit('change'); return true;
   };
   // ---- gear upgrades (v10.3): it.up is the step, it.base the item as it dropped; stats are rewritten from it.base
   G.itemPoints = (it) => { let n = (it && it.sp) || 0; for (const k in ((it && it.stats) || {})) n += it.stats[k]; return n; };
@@ -3365,7 +3390,7 @@
     if (!cost) { toast('Nothing to repair.'); return false; }
     if (kit && !G.S.run) { toast('A repair kit is for inside a dungeon. Repair at a vendor.'); return false; }
     if (P.money < cost) { toast(`You need ${G.moneyText(cost)}.`); return false; }
-    P.money -= cost; for (const s in (P.equip || {})) if (G.hasDur(P.equip[s], s)) P.equip[s].dur = 100;
+    P.money -= cost; if (!kit) G.lessonDo('repair'); for (const s in (P.equip || {})) if (G.hasDur(P.equip[s], s)) P.equip[s].dur = 100;
     sys(`Repaired${kit ? ' with a kit' : ''} for ${G.moneyText(cost)}.`); emit('change'); G.save(); return true;
   };
   // ---- Reforge (#503, docs/plans/2026-11-07-currency-sinks-design.md §3): Mentor Marks reroll a level-57+ blue or purple's
@@ -3402,7 +3427,7 @@
     if (G.fight) { toast('You are in combat.'); return null; }
     const cost = G.reforgeCost(it), a = G.account();
     if (a.marks < cost) { toast(`You need ${cost} Mentor Marks.`); return null; }
-    a.marks -= cost; G.saveAccount(a);
+    a.marks -= cost; G.saveAccount(a); G.lessonDo('reforge');
     const nx = G.reforged(it, kind), old = JSON.parse(JSON.stringify(it)); old.reforges = nx.reforges; // a revert keeps the count: the Marks are spent
     rfPut(where, nx); G.S.reforge = { where, old, kind };
     sys(`Reforged ${it.name} for ${cost} Mentor Marks.`); emit('change'); G.save(); return { old, next: nx, cost };
@@ -3531,7 +3556,7 @@
     if (!inf.room) { toast('Already at max Item Power.'); return false; }
     const a = G.account();
     if (a.marks < inf.cost) { toast(`You need ${inf.cost} Mentor Marks.`); return false; }
-    a.marks -= inf.cost; G.saveAccount(a);
+    a.marks -= inf.cost; G.saveAccount(a); G.lessonDo('upgrade');
     const next = G.upgradedCopy(it, inf.next);
     if (where.slot) P.equip[where.slot] = next; else P.bags[where.bag].item = next;
     loot(`${B.link(next.name, next.q)} is now Item Power ${inf.nextPct} (${inf.cost} Mentor Marks).`);
@@ -3606,6 +3631,7 @@
     if (n.trialRank) { const r = (G.S.player.trials || {}).bestRank; return !!r && r <= n.trialRank; } // a month's final realm rank
     if (n.renown) return G.renown() >= n.renown; // #504
     if (n.founder) return G.isFounder(); // #507
+    if (n.handbook) return !G.handbookLeft();
     if (n.debtBreaker) return !!G.account().debtBreaker; // #523
     if (n.crest) return G.crests().length >= n.crest; // #565
     if (n.finest) return G.finestTitleEarned((D.FINEST_SEASONS || []).find((x) => x.id === n.finest), n.role); // Season's Finest: a role's Best all found blind, any class, any character (#593)
@@ -3631,7 +3657,7 @@
       : (() => { const k = ['honor', 'kills', 'mentor', 'flawless', 'speed', 'craft', 'trophies'].find((x) => n[x]); return k ? [r[k] || 0, n[k]] : [0, 0]; })();
     return need > 1 ? [Math.min(have, need), need] : null;
   };
-  G.setTitle = function (id) { const t = D.TITLES.find((x) => x.id === id); if (id && (!t || !G.titleUnlocked(t))) return; G.S.player.title = id || null; emit('change'); G.save(); };
+  G.setTitle = function (id) { const t = D.TITLES.find((x) => x.id === id); if (id && (!t || !G.titleUnlocked(t))) return; G.S.player.title = id || null; if (id) G.lessonDo('title'); emit('change'); G.save(); };
   G.displayName = function () { const P = G.S.player, t = P.title && D.TITLES.find((x) => x.id === P.title); return t ? G.titleName(t, P.name) : P.name; };
   // Help Wanted: bot groups ask for a helper in the group finder. The group summons you, so you can
   // answer from anywhere. You are synced to the dungeon and may join mid-run.
@@ -3674,7 +3700,7 @@
     S.helpWanted = S.helpWanted.filter((r) => r !== req);
     if (S.wparty) disbandParty('You left your party to help another group.');
     if (G.roles().includes(req.role)) S.player.role = req.role;
-    stopActions();
+    G.lessonDo('help'); stopActions();
     const grp = formGroup(req.act, { firstTimers: req.firstTimers });
     // the one who asked is in the group (#357), as with a group from chat
     const poster = S.bots.find((b) => b.id === req.poster);
@@ -3706,7 +3732,7 @@
     formGroup(act);
     sys(`Dungeon Roulette: ${D.ACTIVITIES[act].name}! Your group summons you.`);
     startRun(act);
-    S.run.roulette = true;
+    S.run.roulette = true; G.lessonDo('roulette');
     emit('change');
   };
   // extra rewards when a helped or Roulette run ends
@@ -3745,7 +3771,7 @@
     return f === 'contested' ? 1.5 : f && f !== G.myFaction() ? 1.8 : 1;
   };
   G.setWarMode = function (on) {
-    const f = G.S.flags; f.warMode = !!on; f.warModeAsked = true;
+    const f = G.S.flags; f.warMode = !!on; f.warModeAsked = true; if (on) G.lessonDo('war');
     if (on) f.nextAmbush = Math.max(f.nextAmbush || 0, now() + 3 * 60000);
     sys(on ? 'War Mode is on. Enemy players may attack you. +10% experience and gold, and Honor for every enemy player you defeat.' : 'War Mode is off.');
     emit('change');
@@ -3867,7 +3893,7 @@
     sys(won ? `You won the duel against ${d.name}!${d.wager ? ' +' + G.moneyText(d.wager) + '.' : ''}` : `${d.name} won the duel.${d.wager ? ' You paid ' + G.moneyText(d.wager) + '.' : ''}`);
     S.pending.push({ at: now() + 1500, bot: d.bot, ch: 'whisper', text: won ? cpick(['gg, u got me', 'gg wp', 'nice one, rematch sometime?', 'ok ur good lol']) : cpick(['gg!', 'gg wp', 'close one', 'ez... jk gg']) });
     G.fight = null; G.pUnit = null;
-    emit('duelEnd', { bot: d.bot, won }); emit('fightEnd', { result: C.over, duel: true }); emit('change');
+    G.lessonDo('duel'); emit('duelEnd', { bot: d.bot, won }); emit('fightEnd', { result: C.over, duel: true }); emit('change');
   }
   function startAmbush(youStarted) {
     const S = G.S, P = S.player, place = D.PLACES[P.place], it = S.intruder;
@@ -4015,6 +4041,7 @@
     G.fight = null; G.pUnit = null; P.hp = null; P.res = null; P.ghostUntil = 0; // nobody stays hurt in the arena
     emit('fightEnd', { result: C.over, brawl: true });
     if (!br) return;
+    G.lessonDo('brawl');
     const won = C.over === 'win', r = br.round, foe = C.brawl.foe;
     const pend = br.pending || [], results = pend.filter(Boolean).map((x) => ({ a: x.a, b: x.b, w: x.winner.name }));
     results.unshift({ a: P.name, b: foe, w: won ? P.name : foe, you: true });
@@ -4207,7 +4234,7 @@
     const money = L * (won ? 120 : 50); P.money += money;
     if (L < D.LEVEL_CAP) G.gainXp(Math.round((D.XP_TO_LEVEL[L] || 0) * (won ? 0.07 : 0.03)));
     else G.addMarks(won ? C.marksAtCap.win : C.marksAtCap.loss, C.name);
-    bg.phase = 'done'; bg.result = won ? 'win' : draw ? 'draw' : 'loss'; bg.reward = { honor, money };
+    G.lessonDo('bg'); bg.phase = 'done'; bg.result = won ? 'win' : draw ? 'draw' : 'loss'; bg.reward = { honor, money };
     sys(`${C.name}: ${won ? 'victory' : draw ? 'a draw' : 'defeat'}, ${bg.score.us} to ${bg.score.them}. +${honor} Honor.`);
     emit('bgEnd', { result: bg.result, leader: bg.leader, help: !!(bg.soc && bg.soc.help) }); emit('change'); G.save();
   }
@@ -4247,7 +4274,7 @@
     sys(`${ch.name} joins the party.`);
     S.pending.push({ at: now() + 1500, bot: b.id, ch: 'party', text: B.partyLine(b, 'hello'), fromName: ch.name });
     emit('change');
-    return true; // joined: the caller may say so (#386)
+    G.lessonDo('party'); return true; // joined: the caller may say so (#386)
   }
   G.addToParty = (bot, opts) => addToParty(bot, opts);
   // A group from chat (LFG post or guild request) summons you, like Help Wanted. opts: { leader, guild, soc }
@@ -5150,7 +5177,7 @@
     const R = G.S.run;
     if (!R || !R.rolls[idx] || R.rolls[idx].done) return;
     R.rolls[idx].player = { c, v: c === 'pass' ? 0 : rint(1, 100) };
-    emit('runUpdate');
+    G.lessonDo('roll'); emit('runUpdate');
   };
   // why the loot-roll clock is stopped, if it is (#170): 'fight' (the group does not wait for you) or 'look' (you are
   // inspecting the item; that pause lasts at most a minute)
@@ -5307,7 +5334,7 @@
   // loot rolls no longer hold the group)
   const PACE = { careful: { rest: 1.6, hp: 0.95, mana: 0.9, bossHp: 0.95, extra: 0 }, normal: { rest: 1, hp: 0.5, mana: 0.45, bossHp: 0.8, extra: 1 }, fast: { rest: 0.35, hp: 0.3, mana: 0.25, bossHp: 0.55, extra: 2.2, chain: 0.15 } }; // #33: chain 0.3 -> 0.15, bossHp 0.6 -> 0.55 (fast is faster and riskier where the content can punish, simply faster where it can't, never slower)
   G.PACE = PACE; // sims tune it (sim/tactics.js, #33)
-  G.setPace = function (p) { const R = G.S.run; if (R && PACE[p]) { R.pace = p; sys(`Pull pace: ${p}.`); emit('runUpdate'); } };
+  G.setPace = function (p) { const R = G.S.run; if (R && PACE[p]) { R.pace = p; G.lessonDo('pace'); sys(`Pull pace: ${p}.`); emit('runUpdate'); } };
   // Kill order (v10.4): one at a time (everyone on the marked target) or spread (each on a different enemy, more area attacks)
   G.setKillOrder = function (k) { const R = G.S.run; if (R && (k === 'focus' || k === 'spread')) { R.killOrder = k; if (G.fight && G.fight.kind === 'run') G.fight.opts.killOrder = k; sys(k === 'spread' ? 'Kill order: spread the damage.' : 'Kill order: one at a time.'); emit('runUpdate'); } };
   G.setBossPlan = function (p) { const R = G.S.run; if (R) { R.bossPlan = p; sys(p === 'adds' ? 'Boss plan: kill the adds first.' : 'Boss plan: burn the boss.'); emit('runUpdate'); } };
@@ -5546,7 +5573,7 @@
         }
         if (C.kind === 'rehearsal' && C.events.length) rehearsalStep(C, C.events);
         if (C.kind === 'knock' && C.events.some((e) => e.type === 'tele' && e.what === 'land' && e.name === 'Hearthchill')) C.chilled = true; // A Knock at the Door: the home went cold
-        if (C.events.length) { G.recapFeed(C, C.events); if (root.FLOG) FLOG.feed(C, C.events); emit('combat', C.events); C.events.length = 0; } // the fight log (#295) reads the same events
+        if (C.events.length) { lessonFight(C); G.recapFeed(C, C.events); if (root.FLOG) FLOG.feed(C, C.events); emit('combat', C.events); C.events.length = 0; } // the fight log (#295) reads the same events
         if (C.over) {
           // a wipe in a run, or your own death out in the world: the recap of who died and why (#192)
           if (C.over === 'lose' && C.recap && C.recap.deaths.length && (C.kind === 'run' || (C.kind === 'solo' && G.pUnit && G.pUnit.dead))) {
@@ -5973,7 +6000,7 @@
   };
   // companions (v10.13): a small friend that follows you, only a look. Owned by the account, chosen per character
   G.companions = () => Object.keys(D.COMPANIONS || {}).filter((k) => G.lwRec().owned.includes(k) || (D.COMPANIONS[k].event === 'longnight' && G.lnRec().owned.includes(k)));
-  G.setCompanion = function (key) { const P = G.S.player; if (key && !G.companions().includes(key)) return; P.companion = key || null; emit('change'); G.save(); };
+  G.setCompanion = function (key) { const P = G.S.player; if (key && !G.companions().includes(key)) return; P.companion = key || null; if (key) G.lessonDo('companion'); emit('change'); G.save(); };
   // the candle sink, used from your bags
   G.lwUse = function (idx) {
     const S = G.S, P = S.player, b = P.bags[idx], it = b && D.ITEMS[b.item.id]; if (!it) return;

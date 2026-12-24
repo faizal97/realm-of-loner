@@ -44,7 +44,7 @@ test('repairs cost gold by item level and quality, restore every piece, and a ki
   assert.ok(G.repairCost(it) > G.repairCost(blue) && G.repairCost(blue) > G.repairCost(low), 'purple > blue > lower level');
   assert.strictEqual(G.repairCost(Object.assign({}, it, { dur: 100 })), 0);
   G.wear(); G.wear();
-  const cost = G.repairAllCost(); assert.ok(cost > 0);
+  const cost = G.repairAllCost(); assert.ok(cost > 0); G.lessonDo('repair'); // the Handbook's reward is its own money
   assert.strictEqual(G.repairAll(true), false, 'no kit outside a run');
   const m0 = P.money; assert.strictEqual(G.repairAll(false), true);
   assert.strictEqual(m0 - P.money, cost);

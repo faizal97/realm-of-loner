@@ -17,7 +17,7 @@ function finishedBounty(level, weekly) {
 
 test('a bounty hand-in says "Bounty complete" with the creature and what it paid, never "Quest"', () => {
   for (const weekly of [false, true]) {
-    const { P, b } = finishedBounty(20, weekly); said = [];
+    const { P, b } = finishedBounty(20, weekly); G.lessonDo('bounty_done'); said = []; // the Handbook's reward is its own money
     const money0 = P.money; G.turnInBounty(b);
     assert.strictEqual(said.length, 1, 'one line');
     const t = said[0] || '';

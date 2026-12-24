@@ -116,7 +116,6 @@
     return (cache[k] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
   }
   const qmark = (kind, cls, main) => {
-    if (main && !ui.mainTipped) { ui.mainTipped = true; setTimeout(() => tip('mainstory'), 0); } // what the crest means, the first time one shows
     return h('img', { src: qmarkSrc(kind, main), class: 'qm ' + kind + (main ? ' main' : '') + (cls ? ' ' + cls : ''), alt: (main ? 'Main story ' : '') + (kind === 'new' ? '!' : '?'), draggable: 'false' });
   };
   const petArt = (u) => (u.key === 'beast' || u.type === 'beast') ? mobArt(u.mob) : art('pet', u.key || u.type);
@@ -1288,7 +1287,9 @@
   }
   // ---------- the Handbook (src/data/handbook.js): one lesson at a time under your quests, all of them in Quests → Handbook
   const lessonsOn = () => !tipState().off;
-  const doneLessons = () => { const d = G.account().handbook || {}; return Object.keys(D.LESSON).filter((id) => d[id]).length; };
+  const newLesson = (l) => !!l.since && !!window.UPD && UPD.current().startsWith(l.since); // brought by this version
+  const myLessons = () => Object.values(D.LESSON).filter(G.lessonMine);
+  const doneLessons = () => { const d = G.account().handbook || {}; return myLessons().filter((l) => d[l.id]).length; };
   function lessonStrip(b) {
     const L = lessonsOn() && G.lessonNext(); if (!L) return;
     b.append(h('button', { class: 'qstrip hb', 'aria-label': `Lesson: ${L.name}`, onclick: () => openLesson(L.id) },
@@ -1298,8 +1299,10 @@
     const L = D.LESSON[id], n = L.n || 1, have = G.lessonHave(id), done = G.lessonDone(id);
     showDialog([h('h3', null, L.name), h('p', null, L.text),
       h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, L.task), h('b', { class: 'tnum' + (done ? ' gold' : '') }, done ? 'Done' : `${have}/${n}`)),
-        h('div', { class: 'ai-row' }, h('span', null, 'Reward'), h('b', { html: moneyHtml(L.pay, false, true) }))),
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); lessonShow(id); } }, 'Show me'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true);
+        h('div', { class: 'ai-row' }, h('span', null, 'Reward'), h('b', { html: moneyHtml(L.pay, false, true) })),
+        L.lvl > G.S.player.level && !done ? h('div', { class: 'ai-row' }, h('span', null, 'From'), h('b', null, `Level ${L.lvl}`)) : null),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); lessonShow(id); } }, 'Show me'),
+        !done && !L.quiet && !(G.S.player.hbSkip || {})[id] ? h('button', { class: 'btn alt', onclick: () => { G.lessonSkip(id); closeDialog(); renderSoon(); } }, 'Skip') : null, h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true);
   }
   // "Show me" opens the screen the lesson is about, or the way to the nearest place that has it
   function lessonShow(id) {
@@ -1309,6 +1312,8 @@
     if (P.travel) return toast('You are already on the road.');
     const near = (test, npc) => { const t = G.nearestWhere(test); if (t) routeDialog(t.place, npc && D.PLACES[t.place].npcs.find((k) => npc.test(k))); else toast('No way there from here.'); };
     const person = (re, open) => (here.npcs.some((k) => re.test(k)) ? open() : near((p) => (p.npcs || []).some((k) => re.test(k)), re));
+    const npc = (re) => person(re, () => openNpc(here.npcs.find((k) => re.test(k))));
+    const players = () => { const near = B.onlineIn(G.S, P.place, new Date()); if (near.length) playersHere(near); else toast('Nobody is here now. Try a town.'); };
     const shop = () => (here.vendor ? openVendor(here.vendor) : near((p) => p.vendor));
     const log = (tab) => { ui.questTab = tab; openQuests(); };
     const fight = () => { if (!G.placeMobs().length) return near((p) => (p.mobs || []).length && !p.safe && p.lvl[0] <= P.level); closeSheet(); renderPanel(); const e = document.querySelector('.panel .erow, .panel .etile'); if (e) { e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 2400); } };
@@ -1317,24 +1322,43 @@
       quest_take: () => { const k = here.npcs.find((x) => npcOn(x) && G.npcMarker(x) === '!'); if (k) openNpc(k); else log('new'); },
       quest_done: () => { const q = Object.keys(P.quests).find((x) => G.questState(x) === 'complete'), at = q && npcPlace(D.QUESTS[q].turnin); if (at === P.place) openNpc(D.QUESTS[q].turnin); else if (at) routeDialog(at, D.QUESTS[q].turnin); else log(Object.keys(P.quests).length ? 'quests' : 'new'); },
       equip: openBags, sell: () => { shop(); if (here.vendor) { ui.vendTab = 'sell'; ui.sheetFn(); } }, buy: shop, travel: openTravel, waystone: openTravel,
-      bank: () => person(/^banker_/, openBank), auction: () => person(/^auctioneer_/, openAuction),
+      bank: () => { ui.bankTab = 'char'; person(/^banker_/, openBank); }, auction: () => person(/^auctioneer_/, openAuction),
+      repair: () => shop(), abank: () => { ui.bankTab = 'acct'; person(/^banker_/, openBank); }, mail: openMail, lock: openBags,
+      pull: fight, glow: fight, pet: fight, potion: () => (G.potionNext() ? fight() : person(/^auctioneer_/, openAuction)), talent: openTalents, bar: openBarEditor, rehearse: openRehearsal,
+      party: () => players(), duel: () => players(), route: () => openMap(), bounty: WEEK_GO.bounty, bounty_done: WEEK_GO.bounty, guild: () => openSocial('guild'), request: () => { openSocial('chat'); setChatTab('requests'); }, mount: () => npc(/^stable_/),
+      prof: () => { const t = G.nearestTrainer(); if (!t) toast('No way there from here.'); else if (t.place === P.place) openNpc(t.npc); else routeDialog(t.place, t.npc); },
+      gather: () => (G.placeNodes().length ? closeSheet() : near((p) => p.lvl && p.lvl[0] <= P.level && p.lvl[1] >= P.level - 6 && !p.safe)),
+      craft: openProfessions, cook: () => { ui.profTab = 'cooking'; openProfessions(); }, fish: () => (D.waterTier(P.place) ? closeSheet() : near((p, k) => D.waterTier(k))),
+      dungeon: WEEK_GO['lfg:dungeon'], redbar: WEEK_GO['lfg:dungeon'], heal: WEEK_GO['lfg:dungeon'], roll: WEEK_GO['lfg:dungeon'], pace: WEEK_GO['lfg:dungeon'], roulette: WEEK_GO['lfg:you'], help: WEEK_GO['lfg:you'],
+      war: openWarMode, bg: () => { ui.gfTab = 'pvp'; openSocial('group'); }, brawl: WEEK_GO.brawl, lore: () => openLore(), look: openWardrobe, companion: openCompanions, legend: openLegends, title: openTitles, trophy: openTrophies, finest: openFinest,
+      week: openThisWeek, trial: WEEK_GO['lfg:trials'], raid: WEEK_GO['lfg:raid'], hard: WEEK_GO['lfg:raid'], upgrade: () => openHero('char'), reforge: () => openHero('char'), marks: () => npc(/^mentor_/), renown: () => npc(/^mentor_/),
     }[id];
     if (go) go();
   }
-  // a chapter a page, so more chapters never make it scroll
+  // the chapters as tiles, each opening its own lessons: more chapters never make either page scroll
   function handbookTab(b) {
-    const d = G.account().handbook || {}, lvl = G.S.player.level;
-    if (!ui.pages || ui.pages.book == null) { const at = D.HANDBOOK.findIndex((c) => c.lessons.some((l) => !d[l.id])); ui.pages = Object.assign({}, ui.pages, { book: Math.max(0, at) }); }
-    const pg = pageOf('book', D.HANDBOOK, 1), c = pg.items[0], list = h('div', { class: 'list' });
-    b.append(h('div', { class: 'sec-h' }, c.name, h('small', { class: 'tnum' }, `${c.lessons.filter((l) => d[l.id]).length}/${c.lessons.length}`)), list);
-    for (const l of c.lessons) {
-      const done = !!d[l.id], low = !done && l.lvl > lvl;
-      list.append(h('button', { class: 'row so-row hb-row' + (done ? ' done' : ''), onclick: () => openLesson(l.id) },
-        h('div', { class: 'ic' }, h('span', { class: 'hb-box' }, done ? '✓' : '')),
-        h('div', { class: 't' }, h('b', null, l.name), h('small', null, low ? `From level ${l.lvl}` : l.task + (l.n && !done ? `: ${G.lessonHave(l.id)}/${l.n}` : ''))),
-        h('div', { class: 'r' }, done ? 'Done' : '›')));
+    const d = G.account().handbook || {}, lvl = G.S.player.level, c = D.HANDBOOK.find((x) => x.id === ui.bookCh);
+    const mine = (x) => x.lessons.filter(G.lessonMine), did = (x) => mine(x).filter((l) => d[l.id]).length;
+    if (!c) {
+      const grid = h('div', { class: 'jr-tiles hb-tiles' }), next = G.lessonNext();
+      for (const x of D.HANDBOOK) {
+        const n = mine(x).length, got = did(x), from = Math.min(...mine(x).map((l) => l.lvl));
+        grid.append(h('button', { class: 'jr-tile' + (got === n ? ' done' : '') + (next && x.lessons.includes(next) ? ' next' : ''), onclick: () => { ui.bookCh = x.id; ui.sheetFn(); }, 'aria-label': `${x.name}, ${got}/${n}` },
+          h('span', { class: 'jr-ic' }, img(art('icon', x.icon))), h('b', null, x.name), h('span', { class: 'jr-n tnum' }, got === n ? 'Done' : !got && from > lvl ? `Level ${from}` : `${got}/${n}`)));
+      }
+      b.append(grid);
+    } else {
+      const list = h('div', { class: 'list' });
+      b.append(h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: () => { ui.bookCh = null; ui.sheetFn(); } }, '‹ Chapters'), c.name, h('small', { class: 'tnum' }, `${did(c)}/${mine(c).length}`)), list);
+      for (const l of mine(c)) {
+        const done = !!d[l.id], low = !done && l.lvl > lvl;
+        list.append(h('button', { class: 'row so-row hb-row' + (done ? ' done' : ''), onclick: () => openLesson(l.id) },
+          h('div', { class: 'ic' }, h('span', { class: 'hb-box' }, done ? '✓' : '')),
+          h('div', { class: 't' }, h('b', null, l.name), h('small', null, low ? `From level ${l.lvl}` : l.task + (l.n && !done ? `: ${G.lessonHave(l.id)}/${l.n}` : ''))),
+          h('div', { class: 'r' }, done ? 'Done' : newLesson(l) ? 'New ›' : l.quiet ? 'Optional ›' : '›')));
+      }
+      return;
     }
-    put(b, pg.bar);
     const on = lessonsOn();
     b.append(h('button', { class: 'btn alt wide', onclick: () => { const s = tipState(); s.off = on; saveTips(s); ui.sheetFn(); renderSoon(); } }, on ? 'Hide lessons and tips' : 'Show lessons and tips'));
   }
@@ -1950,7 +1974,7 @@
       const P = G.S.player, r = G.racial();
       const pool = barPool(), shown = barArrange(pool), hidden = pool.filter((id) => (P.barHide || []).includes(id));
       if (pick != null && pick >= shown.length) pick = null;
-      const changed = () => { pick = null; keyCapture = null; G.save(); renderBar(); ui.sheetFn(); };
+      const changed = () => { if (P.barOrder) G.lessonDo('bar'); pick = null; keyCapture = null; G.save(); renderBar(); ui.sheetFn(); };
       // keys (#561): shown, and settable, once a key was used or on a device with a mouse
       const fb = barSlots(true), pb = barSlots(false), slotOf = (id) => (fb.includes(id) ? fb.indexOf(id) : pb.indexOf(id)), keysOn = keysShown() || (window.matchMedia && matchMedia('(pointer: fine)').matches);
       const tile = (id, fn, cls) => h('button', { class: 'ab' + (cls || ''), 'aria-label': D.ABILITIES[barAb(id)].name, onclick: fn }, img(barIcon(id)),
@@ -3266,7 +3290,7 @@
         h('div', { class: 't' }, h('b', { style: { color: conColor(G.REHEARSAL_LVL) } }, `[${G.REHEARSAL_LVL}] The Rehearsal`), h('small', null, 'Bard training · a practice fight')), h('div', { class: 'r' }, '›'))); // #256
       // three short lists, ten to a page: your quests, your bounties, and where new quests are
       const tab = ui.questTab || 'quests', list = h('div', { class: 'list' }), pg = pageOf('quests', qs, 10);
-      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New', '!'], ['book', 'Handbook', `${doneLessons()}/${Object.keys(D.LESSON).length}`]], tab, (k) => { ui.questTab = k; }));
+      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New', '!'], ['book', 'Handbook', `${doneLessons()}/${myLessons().length}`]], tab, (k) => { ui.questTab = k; }));
       if (tab === 'new') { questLeads(b); return; }
       if (tab === 'book') { handbookTab(b); return; }
       b.append(list);
@@ -4166,7 +4190,7 @@
       if ((x.steps || []).length) {
         const rows = h('div', { class: 'list' });
         for (const st of x.steps) {
-          const done = G.weekStepDone(st), go = st.go && done !== true && WEEK_GO[st.go];
+          const done = G.weekStepDone(st), go = st.go && done !== true && WEEK_GO[st.go] && (() => { G.lessonDo('week'); WEEK_GO[st.go](); });
           rows.append(h('div', { class: 'row wk-step' + (done ? ' done' : '') }, h('span', { class: 'wk-tick', 'aria-label': done === null ? 'Tip' : done ? 'Done' : 'Not done' }, done === null ? '•' : done ? '✓' : ''),
             h('div', { class: 't' }, h('span', null, st.text)), go ? h('div', { class: 'r' }, h('button', { class: 'chip gold', onclick: () => go() }, 'Go')) : null));
         }
@@ -5998,6 +6022,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
         const ran = G.S.run || G.S.bg, r = x.fn();
         // a refusal keeps the dialog open (the request is still open), so the player can fix it and try again (#166)
         if (typeof r === 'string' && !r.startsWith('route:') && a && a.state === 'open') { toast(r); renderAll(); msgDialog(m); return; }
+        if (x.primary) G.lessonDo('request');
         closeDialog(); if (!ran && (G.S.run || G.S.bg)) closeSheet(); // a run you joined from chat starts in view, as the pop's Enter does (#327)
         renderAll();
         if (typeof r === 'string' && r.startsWith('route:')) { const to = r.slice(6); if (G.S.player.place !== to) routeDialog(to); }
@@ -6240,17 +6265,12 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     return CS.play(ch, { art, heroUrl: art('hero', looks(G.S.player)), name: G.S.player.name, zone: place ? place.zone : '', setMusic: () => {} })
       .then(() => { G.paused = false; }, () => { G.paused = false; });
   }
-  // ---------- first-hour tips: one short card at the moment it helps, once per device, always skippable
+  // ---------- first-hour tips: only what a lesson can't say in time (a fight, a loot roll, a first run); the Handbook has the
+  // rest. One short card at the moment it helps, once per device, always skippable
   const TIPS = {
     fight: 'Your abilities are on the bar at the bottom. Tap one to use it; press and hold to read what it does.',
-    level: 'You levelled up. Your XP bar is under your health and mana: tap it to see how far you have to go.',
-    request: 'Chat messages marked ▸ are requests from other players. Tap one to help, trade or join a group.',
-    mainstory: 'A ! or ? on a red crest is the main story: the quests that carry the tale of Caldreth from chapter to chapter. The others are side stories.',
     roll: 'Loot! Need if you will use it, Greed if you would sell it, Pass to leave it to others.',
-    dungeon: 'Dungeons are open. Social → Groups: queue from the dungeon\'s zone and the finder fills your group.',
     run: 'In a group the tank pulls. Tap Pull (or Ready) when you are set; Pace sets how long the group rests.',
-    talents: 'Talents are open: Hero → Abilities → Talents. You get a new point every level.',
-    cap: 'Level 60! The This week button shows what is left today and this week, each with a Go.', // #182 (the button is a festival's lantern while one is on)
   };
   const TIP_KEY = 'azsolo.tips';
   function tipState() {
@@ -6346,7 +6366,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // skips text must still find it). In a trainer town its button opens the trainer; elsewhere it shows the way.
   function profCard() {
     const P = G.S && G.S.player;
-    if (!P || P.level < 5 || P.profTipSeen || G.knownProfIds().length || G.S.run) return;
+    if (!P || P.level < 5 || P.profTipSeen || G.knownProfIds().length || G.S.run || lessonsOn()) return; // with lessons on, the Handbook's lesson says it
     const t = G.nearestTrainer(); if (!t) return;
     P.profTipSeen = 1; G.save();
     const N = D.NPCS[t.npc], here = !t.secs;
@@ -6432,7 +6452,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // ---------- Lore Journal (src/data/lore*.js): story recaps, Legends, dungeons (first clear) and zones (first visit)
   const LORE_READ = 'azsolo.loreread';
   const loreRead = () => { try { return new Set(JSON.parse(localStorage.getItem(LORE_READ) || '[]')); } catch (e) { return new Set(); } };
-  function markLoreRead(k) { const s = loreRead(); if (s.has(k)) return; s.add(k); try { localStorage.setItem(LORE_READ, JSON.stringify([...s])); } catch (e) { } }
+  function markLoreRead(k) { G.lessonDo('lore'); const s = loreRead(); if (s.has(k)) return; s.add(k); try { localStorage.setItem(LORE_READ, JSON.stringify([...s])); } catch (e) { } }
   let zonePlaces = null; // zone name -> its place ids, built once
   const placesOf = (zone) => { if (!zonePlaces) { zonePlaces = {}; for (const [k, p] of Object.entries(D.PLACES)) (zonePlaces[p.zone] = zonePlaces[p.zone] || []).push(k); } return zonePlaces[zone] || []; };
   const dungeonActs = (dg) => Object.keys(D.ACTIVITIES).filter((a) => D.ACTIVITIES[a].dungeon === dg);
@@ -6975,8 +6995,6 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     G.on('snow', (Z) => snowArena(Z)); G.on('snowLog', (l) => snowLog(l)); G.on('fireworks', () => fireworks(5)); G.on('lnGuestFirst', () => setTimeout(lnMidnight, 1500)); // Longnight
     G.on('rehearsal', (R) => rehearsalCallout(R)); G.on('fightStart', () => setTimeout(() => rehearsalCallout(G.rehearsalNow()), 50)); // #256
     G.on('levelup', (d) => { const l = d.learned || [], ks = [['marching_song', 'second'], ['play_drum', 'drum'], ['play_horn', 'horn']].filter(([a]) => l.includes(a)).map(([, k]) => k).concat(d.level === D.TALENT_START ? ['talents'] : []); ks.forEach((k, i) => whenCalm(() => setTimeout(() => bardCard(k), i * 15000))); }); // the Bard's teaching cards (#256)
-    G.on('levelup', (d) => { if (d.level === 2) tip('level'); if (d.level === G.firstDungeonLvl()) tip('dungeon'); if (d.level === D.TALENT_START) tip('talents'); if (d.level === D.LEVEL_CAP) tip('cap'); });
-    G.on('chat', () => { if (G.S && G.S.chat.some((m) => m.act && m.act.state === 'open' && !m.act.accepted)) tip('request'); });
     G.on('fightEnd', (d) => { fightEndAt = performance.now(); if (ui.singing) { ui.singing = false; if (window.SND && SND.songOut) SND.songOut(); } renderSoon(); if (d.result === 'lose' && !G.S.run) banner('You died'); });
     G.on('runUpdate', renderSoon);
     G.on('runTick', () => {});

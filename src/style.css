@@ -1864,3 +1864,8 @@ button.ti-row { cursor: pointer; } .ti-row.on { border-color: var(--gold); backg
 .tb-foot { min-height: 32px; justify-content: center; }
 @media (max-height: 780px) { .tb-row { height: 26px; } .fx-tile { min-height: 94px; } }
 @media (max-height: 660px) { .tb-row { height: 25px; } .fx-tile { min-height: 90px; } }
+
+/* the Handbook's chapters: done is quiet, the one with your next lesson is lit */
+.hb-tiles .jr-tile.done { opacity: .62; }
+.hb-tiles .jr-tile.next { border-color: #6fb3e0; }
+.hb-tiles { margin-bottom: 8px; }
