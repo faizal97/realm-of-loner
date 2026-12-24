@@ -1236,6 +1236,7 @@
   function hereList(b, place, mobs) {
     const P = G.S.player;
     questStrip(b, mobs);
+    lessonStrip(b);
     const ready = G.myBounties().filter((x) => x.complete && x.hub === P.place);
     if (ready.length) b.append(h('div', { class: 'btn-row' }, ...ready.map((x) => h('button', { class: 'btn', onclick: () => { G.turnInBounty({ id: x.id }); renderPanel(); } }, `Hand in: ${D.MOBS[x.mob].name}`))));
     lwLightCard(b); // Lanternwake's Light the Way
@@ -1284,6 +1285,58 @@
     b.append(h('button', { class: 'qstrip', 'aria-label': 'Open the Quest Log', onclick: () => openQuests() },
       h('div', { class: 'qs-l' }, ...L.slice(0, 2).map((x) => h('div', { class: 'qs' + (x.done ? ' done' : '') + (x.fresh ? ' flash' : '') }, h('span', null, x.name), h('b', { class: 'tnum' }, x.val)))),
       L.length > 2 ? h('small', { class: 'tnum' }, `+${L.length - 2}`) : null));
+  }
+  // ---------- the Handbook (src/data/handbook.js): one lesson at a time under your quests, all of them in Quests → Handbook
+  const lessonsOn = () => !tipState().off;
+  const doneLessons = () => { const d = G.account().handbook || {}; return Object.keys(D.LESSON).filter((id) => d[id]).length; };
+  function lessonStrip(b) {
+    const L = lessonsOn() && G.lessonNext(); if (!L) return;
+    b.append(h('button', { class: 'qstrip hb', 'aria-label': `Lesson: ${L.name}`, onclick: () => openLesson(L.id) },
+      h('div', { class: 'qs-l' }, h('div', { class: 'qs' }, h('span', null, L.name), h('b', { class: 'tnum' }, L.n ? `${G.lessonHave(L.id)}/${L.n}` : 'Lesson ›')))));
+  }
+  function openLesson(id) {
+    const L = D.LESSON[id], n = L.n || 1, have = G.lessonHave(id), done = G.lessonDone(id);
+    showDialog([h('h3', null, L.name), h('p', null, L.text),
+      h('div', { class: 'ai-box' }, h('div', { class: 'ai-row' }, h('span', null, L.task), h('b', { class: 'tnum' + (done ? ' gold' : '') }, done ? 'Done' : `${have}/${n}`)),
+        h('div', { class: 'ai-row' }, h('span', null, 'Reward'), h('b', { html: moneyHtml(L.pay, false, true) }))),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { closeDialog(); lessonShow(id); } }, 'Show me'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Close'))], true);
+  }
+  // "Show me" opens the screen the lesson is about, or the way to the nearest place that has it
+  function lessonShow(id) {
+    const P = G.S.player, here = D.PLACES[P.place];
+    if (G.fight) return toast('Finish the fight first.');
+    if (G.S.run) return toast('Finish the run first.');
+    if (P.travel) return toast('You are already on the road.');
+    const near = (test, npc) => { const t = G.nearestWhere(test); if (t) routeDialog(t.place, npc && D.PLACES[t.place].npcs.find((k) => npc.test(k))); else toast('No way there from here.'); };
+    const person = (re, open) => (here.npcs.some((k) => re.test(k)) ? open() : near((p) => (p.npcs || []).some((k) => re.test(k)), re));
+    const shop = () => (here.vendor ? openVendor(here.vendor) : near((p) => p.vendor));
+    const log = (tab) => { ui.questTab = tab; openQuests(); };
+    const fight = () => { if (!G.placeMobs().length) return near((p) => (p.mobs || []).length && !p.safe && p.lvl[0] <= P.level); closeSheet(); renderPanel(); const e = document.querySelector('.panel .erow, .panel .etile'); if (e) { e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 2400); } };
+    const go = {
+      fight, ability: fight,
+      quest_take: () => { const k = here.npcs.find((x) => npcOn(x) && G.npcMarker(x) === '!'); if (k) openNpc(k); else log('new'); },
+      quest_done: () => { const q = Object.keys(P.quests).find((x) => G.questState(x) === 'complete'), at = q && npcPlace(D.QUESTS[q].turnin); if (at === P.place) openNpc(D.QUESTS[q].turnin); else if (at) routeDialog(at, D.QUESTS[q].turnin); else log(Object.keys(P.quests).length ? 'quests' : 'new'); },
+      equip: openBags, sell: () => { shop(); if (here.vendor) { ui.vendTab = 'sell'; ui.sheetFn(); } }, buy: shop, travel: openTravel, waystone: openTravel,
+      bank: () => person(/^banker_/, openBank), auction: () => person(/^auctioneer_/, openAuction),
+    }[id];
+    if (go) go();
+  }
+  // a chapter a page, so more chapters never make it scroll
+  function handbookTab(b) {
+    const d = G.account().handbook || {}, lvl = G.S.player.level;
+    if (!ui.pages || ui.pages.book == null) { const at = D.HANDBOOK.findIndex((c) => c.lessons.some((l) => !d[l.id])); ui.pages = Object.assign({}, ui.pages, { book: Math.max(0, at) }); }
+    const pg = pageOf('book', D.HANDBOOK, 1), c = pg.items[0], list = h('div', { class: 'list' });
+    b.append(h('div', { class: 'sec-h' }, c.name, h('small', { class: 'tnum' }, `${c.lessons.filter((l) => d[l.id]).length}/${c.lessons.length}`)), list);
+    for (const l of c.lessons) {
+      const done = !!d[l.id], low = !done && l.lvl > lvl;
+      list.append(h('button', { class: 'row so-row hb-row' + (done ? ' done' : ''), onclick: () => openLesson(l.id) },
+        h('div', { class: 'ic' }, h('span', { class: 'hb-box' }, done ? '✓' : '')),
+        h('div', { class: 't' }, h('b', null, l.name), h('small', null, low ? `From level ${l.lvl}` : l.task + (l.n && !done ? `: ${G.lessonHave(l.id)}/${l.n}` : ''))),
+        h('div', { class: 'r' }, done ? 'Done' : '›')));
+    }
+    put(b, pg.bar);
+    const on = lessonsOn();
+    b.append(h('button', { class: 'btn alt wide', onclick: () => { const s = tipState(); s.off = on; saveTips(s); ui.sheetFn(); renderSoon(); } }, on ? 'Hide lessons and tips' : 'Show lessons and tips'));
   }
   // what a road leads to for you: a quest to hand in, something your quests need, or new quests
   function roadMark(to) {
@@ -3213,8 +3266,9 @@
         h('div', { class: 't' }, h('b', { style: { color: conColor(G.REHEARSAL_LVL) } }, `[${G.REHEARSAL_LVL}] The Rehearsal`), h('small', null, 'Bard training · a practice fight')), h('div', { class: 'r' }, '›'))); // #256
       // three short lists, ten to a page: your quests, your bounties, and where new quests are
       const tab = ui.questTab || 'quests', list = h('div', { class: 'list' }), pg = pageOf('quests', qs, 10);
-      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New quests', '!']], tab, (k) => { ui.questTab = k; }));
+      b.append(tabRow([['quests', 'Quests', `${qs.length}/20`], ['bounties', 'Bounties', `${bs.length}/6`], ['new', 'New', '!'], ['book', 'Handbook', `${doneLessons()}/${Object.keys(D.LESSON).length}`]], tab, (k) => { ui.questTab = k; }));
       if (tab === 'new') { questLeads(b); return; }
+      if (tab === 'book') { handbookTab(b); return; }
       b.append(list);
       if (tab === 'quests' && !qs.length) b.append(h('p', { class: 'so-note' }, 'No quests. Look for a yellow !'));
       if (tab === 'bounties' && !bs.length) b.append(h('p', { class: 'so-note' }, 'No bounties. Take one at a Bounty Board in town.'));
@@ -4682,7 +4736,7 @@
         const group = (title, ...rows) => b.append(h('div', { class: 'sec-h' }, title), h('div', { class: 'set-group' }, ...rows.filter(Boolean)));
         { const ts = tipState(), lw = lwPrefs();
           group('Play',
-            sw('Tips', !ts.off, 'Short hints the first time you see something.', () => { ts.off = !ts.off; saveTips(ts); }, h('button', { class: 'chip', style: { marginTop: '4px', justifySelf: 'start' }, onclick: () => { saveTips({ seen: [], off: false }); toast('Tips will show again as you play.', true); ui.sheetFn(); } }, 'Show tips again')),
+            sw('Lessons and tips', !ts.off, 'The Handbook lesson under your quests, and short hints.', () => { ts.off = !ts.off; saveTips(ts); }, h('button', { class: 'chip', style: { marginTop: '4px', justifySelf: 'start' }, onclick: () => { saveTips({ seen: [], off: false }); toast('Tips will show again as you play.', true); ui.sheetFn(); } }, 'Show tips again')),
             sw('Party invites', !G.S.flags.noInvites, 'Invites from nearby players.', () => G.setInvites(!!G.S.flags.noInvites)),
             sw('Auto-sell grey items', !!G.S.flags.autoJunk, 'When a vendor opens. You can buy them back.', () => { G.S.flags.autoJunk = !G.S.flags.autoJunk; G.save(); }),
             sw('This week button', !lw.weekOff, 'Floats over every screen; drag it to move it. This week stays in Hero → Journey.', () => { const p = lwPrefs(); p.weekOff = !p.weekOff; lwSavePrefs(p); evLantern(); })); }
@@ -6188,10 +6242,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   }
   // ---------- first-hour tips: one short card at the moment it helps, once per device, always skippable
   const TIPS = {
-    start: 'Welcome! Tap a creature in the list to attack it. People with a yellow ! have quests for you.',
     fight: 'Your abilities are on the bar at the bottom. Tap one to use it; press and hold to read what it does.',
-    quest: 'Quests go in your Quest Log. The creatures you need are marked with ◆ Quest in the list.',
-    questReady: 'Quest complete! Go back to whoever gave it to you (they show a ?) to hand it in.',
     level: 'You levelled up. Your XP bar is under your health and mana: tap it to see how far you have to go.',
     request: 'Chat messages marked ▸ are requests from other players. Tap one to help, trade or join a group.',
     mainstory: 'A ! or ? on a red crest is the main story: the quests that carry the tale of Caldreth from chapter to chapter. The others are side stories.',
@@ -6918,8 +6969,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     G.on('arrive', () => { if (G.S && window.FRIENDS && FRIENDS.on()) FRIENDS.touch(G.S.id); }); // a new place is news for friends
     G.on('arrive', (d) => { closeSheet(); renderSoon(); if (d.first) banner(D.PLACES[d.place].name, D.PLACES[d.place].zone !== D.PLACES[d.place].name ? D.PLACES[d.place].zone : ''); });
     G.on('fightStart', () => { renderSoon(); tip('fight'); });
-    G.on('questAccept', () => tip('quest'));
-    G.on('questReady', () => tip('questReady'));
+    G.on('lesson', (d) => { const n = lessonsOn() && G.lessonNext(); toast(`Lesson done: ${D.LESSON[d.id].name}. +${G.moneyText(D.LESSON[d.id].pay)}`, true); if (n && ui.sheet) return; renderSoon(); });
     G.on('roll', () => tip('roll'));
     G.on('runUpdate', () => { if (G.S && G.S.run && G.S.run.phase === 'rest') tip('run'); });
     G.on('snow', (Z) => snowArena(Z)); G.on('snowLog', (l) => snowLog(l)); G.on('fireworks', () => fireworks(5)); G.on('lnGuestFirst', () => setTimeout(lnMidnight, 1500)); // Longnight
@@ -7015,7 +7065,6 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   function start() {
     closeDialog();
     buildLayout(); bind(); renderAll();
-    if (G.S.player.level <= 3) setTimeout(() => tip('start'), 1500);
     setTimeout(profCardSoon, 3000); // a character already past 5 with no profession meets it once (#76)
   }
   let last = performance.now(), cloudTick = 0;

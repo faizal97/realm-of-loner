@@ -11,6 +11,7 @@ let t = 1790000000000; Date.now = () => t;
 G.newGame({ name: 'S', cls: 'warrior', race: 'human' }); const P = G.S.player;
 const quest = Object.keys(D.ITEMS).find((k) => D.ITEMS[k].slot === 'quest');
 P.bags = [{ item: G.copyItem('hearthstone'), n: 1 }, { item: G.genGear('chest', 10, 2), n: 1 }, { item: G.copyItem(quest), n: 1 }, { item: G.genGear('legs', 10, 0), n: 1 }, { item: G.copyItem('tough_bread'), n: 4 }];
+G.lessonDo('sell'); // its Handbook reward is not part of the sale
 const worth = (i) => (P.bags[i].item.sell || 1) * P.bags[i].n, m0 = P.money, want = worth(1) + worth(3) + worth(4);
 const r = G.sellMany([4, 1, 2, 3, 1]);
 ok(r.n === 3 && P.money - m0 === want, `sold 3 for the right money (${r.money} vs ${want})`);

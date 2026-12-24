@@ -1629,6 +1629,11 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .qs b { flex: none; color: var(--gold); }
 .qs.done, .qs.done b { color: #8bd98b; }
 .qs.flash { animation: qflash .8s ease-in-out 3; }
+.qstrip.hb { min-height: 36px; margin-top: 4px; border-left-color: #6fb3e0; }
+.qstrip.hb b { color: #8fc8ee; }
+.hb-box { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid #6b5530; border-radius: 3px; color: #8bd98b; font: 700 15px/1 var(--body); }
+.hb-row.done b { color: var(--muted); }
+.erow.flash, .etile.flash { animation: qflash .8s ease-in-out 3; }
 .qstrip > small { color: var(--muted); font-size: 12px; }
 .ppl-h { align-items: center; min-height: 16px; }
 .ppl-h .near { min-height: 32px; margin: -8px 0; padding: 0 0 0 12px; border: 0; background: none; color: var(--muted); font: 600 12px var(--body); letter-spacing: 0; }

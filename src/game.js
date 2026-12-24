@@ -260,6 +260,7 @@
     try { G.refreshAccountMounts(); } catch (e) { /* older save */ }
     restack(S.player); // #485
     pruneBounties(); // #154
+    G.lessonProve();
     G.lwRevokeTest(); // rewards from a test build's season stay in test builds
     if (G.lwRec().steed) G.giveTrialswornMount('wickless_steed'); // the Wickless Steed rides with every character
     G.lwExpire(); // candles from a festival that has ended
@@ -1499,7 +1500,7 @@
     }
     if (P.casting && t >= P.casting.end) {
       const c = P.casting; P.casting = null;
-      if (c.what === 'hearth') { P.place = P.bind; P.hearthAt = t + 15 * 60000; arrive(); }
+      if (c.what === 'hearth') { P.place = P.bind; P.hearthAt = t + 15 * 60000; arrive(); G.lessonDo('waystone'); }
       if (c.what === 'summon' && c.pet === 'beast') { P.pet.hp = null; sys(`${P.pet.name} is back on its feet.`); }
       else if (c.what === 'summon') { P.pet = { type: c.pet, name: pick(D.PETS[c.pet].names), hp: null }; sys(`${P.pet.name} the ${D.PETS[c.pet].name} answers your call.`); }
       if (c.what === 'tame') {
@@ -2082,7 +2083,8 @@
     if (ab.target === 'ally' || (ab.either && G.role() === 'healer')) tgt = C.allyTarget != null && C.units[C.allyTarget] && !C.units[C.allyTarget].dead ? C.allyTarget : G.pUnit.uid;
     const why = E.use(C, G.pUnit, abId, tgt);
     if (!why && ab.target === 'party' && ab.buff && ab.buff.dur >= 60) thankBuff();
-    if (why && E.queue(C, G.pUnit, abId, tgt, why)) return null; // the last 0.4 s of a cast or the global cooldown: it waits and fires then (#249)
+    if (why && E.queue(C, G.pUnit, abId, tgt, why)) { G.lessonDo('ability'); return null; } // the last 0.4 s of a cast or the global cooldown: it waits and fires then (#249)
+    if (!why) G.lessonDo('ability');
     if (why && why !== E.GCD_WHY) emit('error', why); // the global cooldown says nothing (#173)
     return why;
   };
@@ -2348,10 +2350,10 @@
     const full = () => toast(P.bank.length > G.bankSlots() ? `Your bank holds ${P.bank.length - G.bankSlots()} over from rewards. Take something out first.` : 'Your bank is full.');
     if (G.stackable(b.item)) { // stacks of 20 (#440); an old save's stack over 20 goes in as 20s, or not at all
       if (stackSlots(P.bank, b.item, b.n) > Math.max(0, G.bankSlots() - P.bank.length)) return full();
-      P.bags.splice(idx, 1); putStack(P.bank, b.item, b.n); emit('change'); return true;
+      P.bags.splice(idx, 1); putStack(P.bank, b.item, b.n); G.lessonDo('bank'); emit('change'); return true;
     }
     if (P.bank.length >= G.bankSlots()) return toast(P.bank.length > G.bankSlots() ? `Your bank holds ${P.bank.length - G.bankSlots()} over from rewards. Take something out first.` : 'Your bank is full.');
-    P.bank.push(b); P.bags.splice(idx, 1); emit('change'); return true;
+    P.bank.push(b); P.bags.splice(idx, 1); G.lessonDo('bank'); emit('change'); return true;
   };
   // Store materials (beta.3): every trade good in the bags goes onto its bank stacks; what doesn't fit stays in the bags
   const storeable = (b) => b.item.slot === 'mat' && G.stackable(b.item) && !G.isQuestItem(b.item.id);
@@ -2362,6 +2364,7 @@
       if (stackSlots(P.bank, b.item, b.n) > Math.max(0, G.bankSlots() - P.bank.length)) { left++; continue; }
       P.bags.splice(i, 1); putStack(P.bank, b.item, b.n); moved++;
     }
+    if (moved) G.lessonDo('bank');
     emit('change'); return { moved, left };
   };
   G.bankWithdraw = function (idx) {
@@ -2480,7 +2483,7 @@
     if (P.money < l.price) return toast(`You need ${G.moneyText(l.price)}.`);
     if (G.slotsShort([[l.item, l.n || 1]])) return toast('Bags are full.'); // a stack it joins is room (#407)
     P.money -= l.price; S.ah.listings = S.ah.listings.filter((x) => x !== l);
-    G.addItem(l.item, l.n || 1); loot(`You bought ${B.link(l.item.name, l.item.q)}${(l.n || 1) > 1 ? ' x' + l.n : ''} from ${l.seller} for ${G.moneyText(l.price)}.`);
+    G.addItem(l.item, l.n || 1); G.lessonDo('auction'); loot(`You bought ${B.link(l.item.name, l.item.q)}${(l.n || 1) > 1 ? ' x' + l.n : ''} from ${l.seller} for ${G.moneyText(l.price)}.`);
     emit('change');
   };
   // Your auctions sell over real time; the higher the price over market value, the longer it takes.
@@ -2501,6 +2504,7 @@
     const hours = sells ? Math.min(23.5, 0.3 * Math.pow(Math.max(0.3, ratio), 3) * rnd(0.6, 1.6)) : null;
     P.money -= dep; P.bags.splice(idx, 1);
     S.ah.mine.push({ item: b.item, n: b.n, price, deposit: dep, postedAt: t, sellAt: hours != null ? t + hours * 3600000 : null, expires: t + AH_LIFE });
+    G.lessonDo('auction');
     sys(`Auction posted: ${b.item.name}, ${G.moneyText(price)} (deposit ${G.moneyText(dep)}, refunded on sale).`);
     emit('change');
   };
@@ -3045,6 +3049,40 @@
   };
   // cloud sync: the merged counters, written as they are (no earning or spending of this device's own)
   G.writeAccountMarks = (mk) => { const a = G.account(); a.mk = G.mkOf({ mk }); a.marks = G.mkBalance(a.mk); return ls.set(ACCOUNT_KEY, JSON.stringify(a)); };
+  // ---- the Handbook (src/data/handbook.js): lessons that end when you do the thing. Done ones are account-wide.
+  G.lessonDone = (id) => !!(G.account().handbook || {})[id];
+  const lessonMark = (ids) => { const a = G.account(); a.handbook = Object.assign({}, a.handbook); for (const id of ids) a.handbook[id] = 1; G.saveAccount(a); };
+  // the player just did it: count it, and on the last one mark it, pay it and say so
+  G.lessonDo = function (id) {
+    const L = D.LESSON[id], P = G.S && G.S.player; if (!L || !P) return;
+    P.hb = P.hb || {}; if (P.hb[id] === true) return; // known done: no account read on every kill
+    if (G.lessonDone(id)) { P.hb[id] = true; return; }
+    P.hb[id] = (P.hb[id] || 0) + 1; if (P.hb[id] < (L.n || 1)) return;
+    P.hb[id] = true; lessonMark([id]); P.money += L.pay;
+    sys(`Lesson done: ${L.name}. +${G.moneyText(L.pay)}.`);
+    emit('lesson', { id });
+  };
+  // what this save already proves, marked without pay (as a character is loaded)
+  G.lessonProve = function () {
+    const S = G.S, P = S && S.player; if (!P) return;
+    const ids = Object.keys(D.LESSON).filter((id) => !G.lessonDone(id) && D.LESSON[id].had(P, S)); if (ids.length) lessonMark(ids);
+  };
+  G.lessonHave = (id) => { const L = D.LESSON[id], v = (G.S.player.hb || {})[id]; return G.lessonDone(id) ? L.n || 1 : typeof v === 'number' ? v : 0; };
+  // the lesson to show: the first one open at your level that isn't done
+  G.lessonNext = () => { const d = G.account().handbook || {}; return Object.values(D.LESSON).find((l) => !d[l.id] && l.lvl <= G.S.player.level) || null; };
+  G.on('kill', () => G.lessonDo('fight'));
+  G.on('questAccept', () => G.lessonDo('quest_take'));
+  G.on('questDone', (d) => { if (d && D.QUESTS[d.qid]) G.lessonDo('quest_done'); });
+  G.on('equipped', () => G.lessonDo('equip'));
+  G.on('sold', (d) => { if (!d || !d.grey || !(G.S.flags || {}).autoJunk) G.lessonDo('sell'); }); // the auto-sell setting isn't the player selling
+  G.on('bought', (d) => { if (d && d.money) G.lessonDo('buy'); });
+  G.on('arrive', (d) => { if (d && d.first) G.lessonDo('travel'); });
+  // the nearest place you can reach where test(place) holds: { place, secs }
+  G.nearestWhere = function (test) {
+    const dist = G.travelTimes(G.S.player.place); let best = null;
+    for (const p in dist) if (test(D.PLACES[p]) && !G.enemyTown(p) && (!best || dist[p] < best.secs)) best = { place: p, secs: Math.round(dist[p]) };
+    return best;
+  };
   G.addMarks = function (n, why) { const a = G.account(); a.marks += n; G.saveAccount(a); if (G.S && G.S.run) G.S.run.gotMarks = (G.S.run.gotMarks || 0) + n; loot(`+${n} Mentor Marks${why ? ' (' + why + ')' : ''}. You have ${a.marks}.`); };
   // Heirlooms: stats follow the wearer's level, so an alt can wear the same piece from 1 to the cap.
   G.HEIR_SHARE = 0.9; // #194: an heirloom's power as a share of a fitted green at your level

@@ -19,6 +19,7 @@ test('green or better, or an upgrade, asks before it sells; grey and white do no
 
 test('a sale reports the item, the count and the money', () => {
   const { P } = character(20, 'warrior', 'human');
+  G.lessonDo('sell'); // its Handbook reward is not part of the sale
   G.addItem(G.copyItem('linen_cloth'), 4);
   const idx = P.bags.findIndex((b) => b.item.id === 'linen_cloth'), money = P.money;
   let got = null; G.on('sold', (e) => { got = e; });
