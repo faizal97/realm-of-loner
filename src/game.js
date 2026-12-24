@@ -3575,6 +3575,24 @@
   };
   const ROMAN = (n) => { let o = '', x = n; for (const [v, r] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) while (x >= v) { o += r; x -= v; } return o; };
   G.titleName = function (t, name) { const horde = (D.RACES[G.S.player.race] || {}).faction === 'horde'; return (horde && t.horde ? t.horde : t.name).replace('%s', name) + (t.id === 'renowned' && G.renown() >= 10 ? ' ' + ROMAN(Math.floor(G.renown() / 5)) : ''); }; // Renown's tier: one more every 5 ranks (#504)
+  // which shelf of the Titles screen a title sits on, read from what it needs, so a new title finds its own
+  G.TITLE_GROUPS = [['dungeon', 'Dungeons'], ['raid', 'Raids'], ['trial', 'Trials'], ['pvp', 'PvP'], ['prof', 'Professions'], ['deed', 'Deeds'], ['season', 'Seasons']];
+  G.titleGroup = function (t) {
+    const n = t.need || {}, dg = n.clear && D.DUNGEONS[n.clear];
+    if (n.hard || n.crest || (dg && dg.raid)) return 'raid';
+    if (dg || n.flawless || n.speed) return 'dungeon';
+    if (n.trial || n.trialRank) return 'trial';
+    if (n.honor || n.kills || n.brawl) return 'pvp';
+    if (n.prof || n.craft) return 'prof';
+    return n.event || n.finest || n.debtBreaker ? 'season' : 'deed';
+  };
+  // how far along a counted title is, [have, need]; null when it is one deed, or a rank where lower is better
+  G.titleProgress = function (t) {
+    const n = t.need || {}, P = G.S.player, r = G.records();
+    const [have, need] = n.prof ? [((P.prof || {})[n.prof] || {}).skill || 0, 300] : n.trial ? [(P.trials || {}).bestEver || 0, n.trial] : n.renown ? [G.renown(), n.renown]
+      : (() => { const k = ['honor', 'kills', 'mentor', 'flawless', 'speed', 'craft', 'trophies'].find((x) => n[x]); return k ? [r[k] || 0, n[k]] : [0, 0]; })();
+    return need > 1 ? [Math.min(have, need), need] : null;
+  };
   G.setTitle = function (id) { const t = D.TITLES.find((x) => x.id === id); if (id && (!t || !G.titleUnlocked(t))) return; G.S.player.title = id || null; emit('change'); G.save(); };
   G.displayName = function () { const P = G.S.player, t = P.title && D.TITLES.find((x) => x.id === P.title); return t ? G.titleName(t, P.name) : P.name; };
   // Help Wanted: bot groups ask for a helper in the group finder. The group summons you, so you can

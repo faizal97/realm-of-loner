@@ -3732,7 +3732,7 @@
       h('b', null, title), h('span', { class: 'jr-n tnum' }, right || 'Open'));
     const nNew = loreUnread(), list = h('div', { class: 'jr-tiles' });
     list.append(nav('Lore Journal', 'What you have learned about Caldreth', nNew ? `${nNew} new` : '', () => openLore(), nNew > 0));
-    if (window.CS) { const un = CS.unlocked(), chs = CS.CHAPTERS.filter((c) => !c.faction || c.faction === G.myFaction()); list.append(nav('Theater', 'Replay the story chapters you have reached', `${chs.filter((c) => un.has(c.id)).length}/${chs.length}`, () => openTheater())); }
+    if (window.CS) { const un = CS.unlocked(), chs = myChapters(); list.append(nav('Theater', 'Replay the story chapters you have reached', `${chs.filter((c) => chapterOpen(c, un)).length}/${chs.length}`, () => openTheater())); }
     const LK = Object.keys(D.LEGENDS || {});
     if (LK.length) { const done = LK.filter((k) => G.legendUnlocked(k)).length, going = LK.filter((k) => !G.legendUnlocked(k) && legendStarted(k)).length; list.append(nav('Legends', going ? `${going} stor${going === 1 ? 'y' : 'ies'} in progress` : 'Characters with their own story, who then join your groups', `${done}/${LK.length}`, () => openLegends())); }
     const tOwn = D.TITLES.filter(G.titleUnlocked).length, tNow = P.title && D.TITLES.find((t) => t.id === P.title);
@@ -4346,19 +4346,38 @@
       h('p', { style: { textAlign: 'left', color: 'var(--muted)' } }, 'The house that let her in is only a house again. Its hearth catches. The year has turned.'),
       h('button', { class: 'btn wide', onclick: () => closeDialog() }, 'Happy Longnight')], true), 1200);
   }
+  // Titles: the one you wear on top; Earned (tap to wear) or To earn, which is a shelf per kind with the closest ones below
   function openTitles() {
-    openSheet('titles', 'Titles', 'Tap an earned title to wear it', (b, title) => {
-      const P = G.S.player, own = D.TITLES.filter(G.titleUnlocked), rest = titlesForMe().filter((t) => !G.titleUnlocked(t)); // a pre-patch title can't be earned once v11 ships
-      title.querySelector('small').textContent = `Earned: ${own.length}/${titlesForMe().length} · tap one to wear it`;
-      const row = (name, sub, worn, fn) => h('button', { class: 'row nav' + (fn ? '' : ' off') + (worn ? ' sel-char' : ''), onclick: fn }, h('div', { class: 't' }, h('b', null, name), sub ? h('small', { style: { whiteSpace: 'normal' } }, sub) : null), h('div', { class: 'r' }, worn ? 'Wearing' : ''));
-      const list = h('div', { class: 'list' }, row('No title', null, !P.title, () => { G.setTitle(null); ui.sheetFn(); }));
-      for (const t of own) list.append(row(G.titleName(t, P.name), t.how, P.title === t.id, () => { G.setTitle(t.id); ui.sheetFn(); }));
-      b.append(list);
-      if (rest.length) b.append(h('div', { class: 'sec-h' }, 'Still to earn', h('small', null, String(rest.length))), h('div', { class: 'list' }, ...rest.map((t) => { const lb = G.titleLabel(t, P.level, false, P.name); return row(lb.name, lb.how, false, null); })));
+    ui.titleTab = null; ui.titleGroup = null; ui.pages = Object.assign(ui.pages || {}, { titles: 0 });
+    openSheet('titles', 'Titles', 'Shown after your name', (b, title) => {
+      const P = G.S.player, own = D.TITLES.filter(G.titleUnlocked), all = titlesForMe(), rest = all.filter((t) => !G.titleUnlocked(t)); // a pre-patch title can't be earned once v11 ships
+      const worn = own.find((t) => t.id === P.title), tab = ui.titleTab || (own.length ? 'own' : 'rest'), wear = (id) => () => { G.setTitle(id); ui.sheetFn(); };
+      title.querySelector('small').textContent = `Earned: ${own.length}/${own.length + rest.length}`;
+      put(b, h('div', { class: 'fin-plate ti-plate' + (worn ? ' won' : '') }, img(art('icon', 'seal_command')), h('div', { class: 'fin-plate-t' }, h('small', null, worn ? 'Wearing' : 'No title worn'), h('b', null, worn ? G.titleName(worn, P.name) : P.name)), worn ? h('button', { class: 'chip', onclick: wear(null) }, 'Remove') : null),
+        tabRow([['own', 'Earned', own.length], ['rest', 'To earn', rest.length]], tab, (k) => { ui.titleTab = k; ui.titleGroup = null; ui.pages.titles = 0; }));
+      // a title to earn: what it takes, and a bar when it is counted
+      const todo = (t) => {
+        const lb = G.titleLabel(t, P.level, false, P.name), pr = lb.hidden ? null : G.titleProgress(t);
+        return h('div', { class: 'ti-row' }, h('b', null, lb.name), pr ? h('span', { class: 'tnum' }, `${pr[0].toLocaleString('en-US')}/${pr[1].toLocaleString('en-US')}`) : null, lb.how ? h('small', null, lb.how) : null,
+          pr ? h('div', { class: 'bar thin', 'aria-hidden': 'true' }, h('i', { style: { width: Math.floor((pr[0] / pr[1]) * 100) + '%' } })) : null);
+      };
+      if (tab === 'own') {
+        if (!own.length) return b.append(h('p', { class: 'ai-note' }, 'No titles yet. See To earn.'));
+        const pg = pageOf('titles', own, 6);
+        return put(b, h('div', { class: 'ti-list' }, ...pg.items.map((t) => h('button', { class: 'ti-row' + (t === worn ? ' on' : ''), 'aria-pressed': String(t === worn), onclick: wear(t.id) }, h('b', null, G.titleName(t, P.name)), h('span', null, t === worn ? 'Wearing' : 'Wear'), t.how ? h('small', null, t.how) : null))), pg.bar);
+      }
+      const inG = (list, k) => list.filter((t) => G.titleGroup(t) === k), g = ui.titleGroup && G.TITLE_GROUPS.find(([k]) => k === ui.titleGroup), pick = (k) => () => { ui.titleGroup = k; ui.pages.titles = 0; ui.sheetFn(); };
+      if (g) {
+        const list = inG(rest, g[0]).sort((x, y) => !!G.titleLabel(x, P.level).hidden - !!G.titleLabel(y, P.level).hidden), pg = pageOf('titles', list, 5);
+        return put(b, h('div', { class: 'so-line' }, h('button', { class: 'chip', onclick: pick(null) }, '‹ All kinds'), h('b', null, g[1]), h('span', { class: 'tnum' }, `To earn: ${list.length}`)), h('div', { class: 'ti-list' }, ...pg.items.map(todo)), pg.bar);
+      }
+      const ICON = { raid: 'judgement', trial: 'trialsworn_hourglass', pvp: 'honor_banner_' + G.myFaction(), prof: D.PROFESSIONS.blacksmithing.icon, deed: 'journal', season: 'event_lanternwake' };
+      const tiles = G.TITLE_GROUPS.map(([k, name]) => { const mine = inG(own, k).length, left = inG(rest, k).length; return mine + left ? h('button', { class: 'jr-tile ti-tile', disabled: !left, 'aria-label': `${name}, ${mine}/${mine + left} earned`, onclick: pick(k) }, h('span', { class: 'jr-ic' }, img(k === 'dungeon' ? art('scene', 'deadmines_ship') : art('icon', ICON[k]))), h('b', null, name), h('span', { class: 'jr-n tnum' }, `${mine}/${mine + left}`)) : null; });
+      b.append(h('div', { class: 'jr-tiles ti-tiles' }, ...tiles.filter(Boolean)));
+      const near = rest.filter((t) => !G.titleLabel(t, P.level).hidden).map((t) => [t, G.titleProgress(t)]).filter(([, p]) => p && p[0]).sort((x, y) => y[1][0] / y[1][1] - x[1][0] / x[1][1]).slice(0, 2);
+      if (near.length) b.append(h('div', { class: 'sec-h' }, 'Closest'), h('div', { class: 'ti-list' }, ...near.map(([t]) => todo(t))));
     });
   }
-  // Trophies (#44): a row per zone, which opens to that zone's plaques. A plaque is the creature's own art (a silhouette
-  // until it is taken), so a new rare or world boss needs no new art and the screen grows by rows, not by one long grid
   function openTrophies() {
     openSheet('trophies', 'Trophies', 'Shared by all your characters', (b, title) => {
       const list = G.trophyList(), got = G.trophies(), T = D.TITLES.find((x) => x.id === 'biggame'), L = G.S.player.level, lab = (x) => G.trophyLabel(x, L, !!got[x.key]);
@@ -6458,27 +6477,33 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     });
   }
   const chapterReady = (c) => (!c.after || c.after.some((q) => G.S && G.S.player.done[q])) && (!c.movie || (D.PREPATCH && D.PREPATCH.live && G.prepatchOpen())); // the saga's opening movie: once you reach the pre-patch
+  // the scenes this character can have, and which are open: seen, or passed (a scene you went by before it existed)
+  const myChapters = () => (window.CS ? CS.CHAPTERS : []).filter((c) => !(c.faction && G.S && c.faction !== G.myFaction()));
+  function chapterOpen(ch, un) {
+    const P = G.S && G.S.player, passed = P && (ch.scene ? (ch.quest ? [].concat(ch.quest).some((q) => P.done[q] || (ch.on === 'accept' && P.quests[q])) : P.level >= ch.level)
+      : !ch.instance && !ch.legend && P.level >= ch.level && chapterReady(ch)); // a chapter you have reached, by the rule that plays it
+    return !!((un.has(ch.id) || (ch.legend && !ch.scene) || passed) && ch.shots); // legend lore is open from the start
+  }
+  // Theater: a wall of posters, six to a page, the ones you can play first
   function openTheater() {
-    openSheet('theater', 'Theater', 'Replay the story chapters you have reached', (b) => {
-      const un = window.CS ? CS.unlocked() : new Set();
-      const list = h('div', { class: 'list theater' });
-      const all = window.CS ? CS.CHAPTERS : [];
-      const ordered = all.filter((c) => !c.instance && !c.legend).sort((a, b) => (a.level || 0) - (b.level || 0)).concat(all.filter((c) => c.legend), all.filter((c) => c.instance));
-      let shownLeg = false;
-      let shownInst = false;
-      for (const ch of ordered) {
-        if (ch.faction && G.S && ch.faction !== G.myFaction()) continue; // the other faction's scenes
-        if (ch.legend && !shownLeg) { shownLeg = true; list.append(h('div', { class: 'sec-h', style: { marginTop: '8px' } }, 'Legends')); }
-        if (ch.instance && !shownInst) { shownInst = true; list.append(h('div', { class: 'sec-h', style: { marginTop: '8px' } }, 'Dungeons & Raids')); }
-        if (!ch.instance && ch === ordered[0]) list.append(h('div', { class: 'sec-h' }, 'Story'));
-        const P = G.S.player, passed = ch.scene && (ch.faction ? ch.faction === G.myFaction() : true) && (ch.quest ? [].concat(ch.quest).some((q) => P.done[q] || (ch.on === 'accept' && P.quests[q])) : P.level >= ch.level);
-        const open = (un.has(ch.id) || (ch.legend && !ch.scene) || passed) && ch.shots; // legend lore open from the start; scenes once seen or passed
-        list.append(h('button', { class: 'row' + (open ? '' : ' locked'), onclick: () => { if (open && G.fight) toast('Not during a fight.'); else if (open) { closeSheet(); playChapter(ch.id); } else toast(ch.scene ? 'Plays during a quest. Keep going!' : ch.instance ? 'Enter the dungeon to unlock.' : ch.movie ? 'Clear a level-60 raid to unlock.' : ch.shots ? `Reach level ${ch.level} to unlock.` : 'Arrives with a later update.'); } },
-          h('div', { class: 'ic' }, h('span', { class: 'mark' + (open ? '' : ' grey') }, open ? '▶' : '·')),
-          h('div', { class: 't' }, h('b', null, ch.scene && !open ? (ch.legend ? 'A Legend scene' : 'A story scene') : ch.title), h('small', null, ch.scene ? (open ? `${ch.legend ? 'Legend' : 'Story'} scene · level ${ch.level}` : `Plays during a quest (level ${ch.level})`) : ch.legend ? 'Legend lore' : ch.instance ? (open ? 'Dungeon intro' : 'Plays the first time you enter') : ch.id === 'intro' ? 'Plays after you create a character' : ch.movie ? 'Opening movie' : `Level ${ch.level}`)),
-          h('div', { class: 'r' }, open ? 'Play' : ch.shots ? 'Locked' : 'Coming')));
-      }
-      b.append(list);
+    ui.pages = Object.assign(ui.pages || {}, { theater: 0 });
+    openSheet('theater', 'Theater', 'Replay the scenes you have reached', (b, title) => {
+      const un = window.CS ? CS.unlocked() : new Set(), kind = (c) => (c.instance ? 'inst' : c.legend ? 'leg' : 'story'), all = myChapters(), open = (c) => chapterOpen(c, un);
+      const tabs = [['story', 'Story'], ['leg', 'Legends'], ['inst', 'Dungeons & Raids']].filter(([k]) => all.some((c) => kind(c) === k)), tab = tabs.some(([k]) => k === ui.theaterTab) ? ui.theaterTab : tabs.length ? tabs[0][0] : null;
+      title.querySelector('small').textContent = `Open: ${all.filter(open).length}/${all.length}`;
+      if (!tab) return;
+      const mine = all.filter((c) => kind(c) === tab); if (tab === 'story') mine.sort((x, y) => (x.level || 0) - (y.level || 0));
+      const pg = pageOf('theater', mine.filter(open).concat(mine.filter((c) => !open(c))), 6);
+      // the first real picture in the scene; one filmed wherever you stand has none, so it shows the realm at dawn
+      const still = (c) => { const bg = ((c.shots || []).map((s) => s.bg).find((x) => x && !x.includes('@')) || 'story:azeroth_dawn').split(':'); return img(art(bg[0], bg[1])); };
+      const poster = (ch) => {
+        const on = open(ch), secret = ch.scene && !on, due = !!G.S && G.S.player.level >= (ch.level || 0); /* the level is there: it waits on a quest */
+        const why = ch.scene ? 'Plays during a quest. Keep going!' : ch.instance ? 'Enter the dungeon to unlock.' : ch.movie ? 'Clear a level-60 raid to unlock.' : !ch.shots ? 'Arrives with a later update.' : due ? 'Continue the story quests to unlock.' : `Reach level ${ch.level} to unlock.`;
+        const name = secret ? (ch.legend ? 'Legend scene' : 'Story scene') : ch.title, sub = on ? 'Play' : !ch.shots ? 'Coming' : ch.instance ? 'Not entered' : ch.movie ? 'Clear a raid' : due ? 'In a quest' : `Level ${ch.level}`;
+        return h('button', { class: 'th-card' + (on ? '' : ' locked'), 'aria-label': `${name}, ${on ? 'play' : 'locked, ' + sub}`, onclick: () => { if (!on) toast(why); else if (G.fight) toast('Not during a fight.'); else { closeSheet(); playChapter(ch.id); } } },
+          h('span', { class: 'th-still' }, secret ? h('b', null, '?') : still(ch), on ? h('i', { 'aria-hidden': 'true' }, '▶') : null, on ? null : h('em', null, sub)), h('b', null, name));
+      };
+      put(b, tabRow(tabs.map(([k, l]) => { const c = all.filter((x) => kind(x) === k); return [k, l, `${c.filter(open).length}/${c.length}`]; }), tab, (k) => { ui.theaterTab = k; ui.pages.theater = 0; }), h('div', { class: 'th-wall' }, ...pg.items.map(poster)), pg.bar);
     });
   }
   function banner(text, sub) {
