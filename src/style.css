@@ -514,7 +514,11 @@ img { max-width: 100%; display: block; }
 .slot .up { position: absolute; left: 3px; top: 1px; font: 900 15px var(--body); color: #2dff2d; text-shadow: 0 1px 1px #000; }
 .slot.sel { outline: 2px solid var(--gold); }
 .slot .pick { position: absolute; top: 2px; left: 4px; color: var(--gold); font-weight: 900; font-size: 15px; text-shadow: 0 1px 2px #000; }
-.bags.looks { grid-template-columns: repeat(5, 1fr); }
+.bags.looks { grid-template-columns: repeat(5, 1fr); } .bags.looks.tight { grid-template-columns: repeat(7, 1fr); }
+.wd-try { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 124px; }
+.wd-try > img { width: 112px; height: 112px; } .wd-try > div { display: grid; gap: 4px; }
+.wd-try b { font: 700 15px/1.2 var(--body); } .wd-try small { font: 600 12.5px/1.3 var(--body); color: var(--muted); } .wd-try .btn { margin-top: 4px; }
+@media (max-height: 700px) { .bags.looks { grid-template-columns: repeat(7, 1fr); } .wd-try { min-height: 112px; } .wd-try > img { height: 100px; width: 100px; } }
 .slot.locked img { filter: grayscale(1) brightness(0.4); }
 .slot .lbl { font-size: 11px; line-height: 1.1; text-align: center; color: var(--muted); padding: 2px; }
 .gear { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }

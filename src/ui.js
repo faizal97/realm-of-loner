@@ -3790,29 +3790,29 @@
     });
   }
   function openWardrobePlace(pl) {
+    // the cells in order: your own gear, Hidden where a place can be, the looks you have, then the ones you don't
+    const keys = (all) => [null].concat(pl === 'back' || pl === 'ranged' ? ['hidden'] : [], all.filter((o) => o.have).map((o) => o.key), all.filter((o) => !o.have).map((o) => o.key)), PER = 20;
+    ui.pages = Object.assign({}, ui.pages, { ['wd_' + pl]: Math.max(0, Math.floor(keys(G.wardrobeAll(pl)).indexOf(ui.wTry || null) / PER)) }); // opens on the page of the look you show
     openSheet('wardrobe_' + pl, WPLACE[pl], 'Tap a look to try it on', (b) => {
       const P = G.S.player, all = G.wardrobeAll(pl), t = ui.wTry, tried = t && t !== 'hidden' ? all.find((x) => x.key === t) : null;
       const W = Object.assign({}, P.wardrobe); if (t) W[pl] = t; else delete W[pl];
-      b.append(heroPreview(Object.assign({}, P, { wardrobe: W })));
-      const g = h('div', { class: 'bags looks' });
-      const cell = (key, inner, cls, title) => h('button', { class: 'slot ' + (cls || '') + (t === key ? ' sel' : ''), title, onclick: () => { ui.wTry = key; ui.sheetFn(); } }, inner);
-      g.append(cell(null, h('span', { class: 'lbl' }, 'Your gear')));
-      if (pl === 'back' || pl === 'ranged') g.append(cell('hidden', h('span', { class: 'lbl' }, 'Hidden')));
-      for (const o of all) g.append(cell(o.key, img(art('icon', o.icon)), o.have ? 'qb' + o.q : 'locked', o.name));
-      const got = all.filter((o) => o.have).length;
-      b.append(h('div', { class: 'sec-h' }, 'Looks', h('small', null, `Collected: ${got}/${all.length}`)), g);
-      const info = h('div', { style: { marginTop: '10px' } });
-      if (tried) info.append(h('b', { class: tried.have ? 'q' + tried.q : '' }, tried.name), h('div', { class: 'ai-note' }, tried.have ? (tried.source || 'In your collection') : `Not collected. ${tried.source ? 'Drops from ' + tried.source + '.' : tried.hidden ? 'Above your level.' : 'Found in the world.'}`));
       const same = (P.wardrobe || {})[pl] === (t || undefined) || (!t && !(P.wardrobe || {})[pl]);
-      info.append(h('div', { class: 'btn-row', style: { marginTop: '8px' } },
-        h('button', { class: 'btn', disabled: same || (tried && !tried.have), onclick: () => { G.setWardrobe(pl, t || null); toast(t === 'hidden' ? `${WPLACE[pl]} hidden.` : tried ? `Showing ${tried.name}.` : 'Showing your gear.', true); ui.sheetFn(); } }, same ? 'Showing' : 'Show this')));
-      b.append(info);
+      // you wearing it, what it is and the button, together over the grid: a tap below changes what is right here
+      b.append(h('div', { class: 'wd-try' }, h('img', { src: art('hero', looks(Object.assign({}, P, { wardrobe: W }))), alt: '', draggable: 'false' }), h('div', null,
+        h('b', { class: tried ? (tried.have ? 'q' + tried.q : 'muted') : '' }, tried ? tried.name : t === 'hidden' ? 'Hidden' : 'Your gear'),
+        h('small', null, tried ? (tried.have ? (tried.source || 'In your collection') : `Not collected. ${tried.source ? (/^[^:]+, /.test(tried.source) ? 'Drops from ' : '') + tried.source + '.' : tried.hidden ? 'Above your level.' : 'Found in the world.'}`) : t === 'hidden' ? 'Nothing shows here.' : 'What you wear, as it is.'),
+        h('button', { class: 'btn', disabled: same || (tried && !tried.have), onclick: () => { G.setWardrobe(pl, t || null); toast(t === 'hidden' ? `${WPLACE[pl]} hidden.` : tried ? `Showing ${tried.name}.` : 'Showing your gear.', true); ui.sheetFn(); } }, same ? 'Showing' : tried && !tried.have ? 'Not collected' : 'Show this'))));
+      const pg = pageOf('wd_' + pl, keys(all), PER);
+      const shown = (G.gearLooks(Object.assign({}, P, { dyes: {} })) || {})[pl], dyed = G.renown() && G.dyeable(shown); // gearLooks is null when nothing is worn
+      const cell = (key) => { const o = all.find((x) => x.key === key); return h('button', { class: 'slot ' + (o ? (o.have ? 'qb' + o.q : 'locked') : '') + ((t || null) === key ? ' sel' : ''), title: o && o.name, 'aria-label': o ? o.name + (o.have ? '' : ', not collected') : null, onclick: () => { ui.wTry = key; ui.sheetFn(); } }, o ? img(art('icon', o.icon)) : h('span', { class: 'lbl' }, key ? 'Hidden' : 'Your gear')); };
+      put(b, h('div', { class: 'sec-h' }, 'Looks', h('small', { class: 'tnum' }, `Collected: ${all.filter((o) => o.have).length}/${all.length}`)), h('div', { class: 'bags looks' + (dyed ? ' tight' : '') }, ...pg.items.map(cell)), pg.bar);
       // Renown dyes (#504): a dye tints the look shown here, if it is one drawn from a palette (raid and festival sets)
-      const shown = (G.gearLooks(Object.assign({}, P, { dyes: {} })) || {})[pl], dn = (P.dyes || {})[pl] || 0; // gearLooks is null when nothing is worn
-      if (G.renown() && G.dyeable(shown)) {
+      const dn = (P.dyes || {})[pl] || 0;
+      if (dyed) {
         const dr = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!dn ? ' gold' : ''), onclick: () => { G.setDye(pl, 0); ui.sheetFn(); } }, 'No dye'));
-        for (let n = G.renown(); n >= 1; n--) { const d = D.dye(n); dr.append(h('button', { class: 'chip' + (dn === n ? ' gold' : ''), onclick: () => { G.setDye(pl, n); ui.sheetFn(); } }, h('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', marginRight: '4px', background: `hsl(${d.hue},${Math.round(55 * d.sat)}%,${Math.round(45 + d.lit * 100)}%)` } }), d.name)); }
-        b.append(h('div', { class: 'sec-h' }, 'Dye', h('small', null, `Dyes: ${G.renown()} · from Renown`)), dr);
+        const dyes = pageOf('dyes', Array.from({ length: G.renown() }, (_, i) => G.renown() - i), 4); // a dye a Renown rank, without end: four at a time
+        for (const n of dyes.items) { const d = D.dye(n); dr.append(h('button', { class: 'chip' + (dn === n ? ' gold' : ''), onclick: () => { G.setDye(pl, n); ui.sheetFn(); } }, h('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', marginRight: '4px', background: `hsl(${d.hue},${Math.round(55 * d.sat)}%,${Math.round(45 + d.lit * 100)}%)` } }), d.name)); }
+        put(b, h('div', { class: 'sec-h' }, 'Dye', h('small', null, `Dyes: ${G.renown()} · from Renown`)), dr, dyes.bar);
       } else if (G.renown()) b.append(h('p', { class: 'ai-note' }, 'Dyes from Renown work on raid and festival set looks.'));
     });
   }
@@ -5438,13 +5438,15 @@
   function mailDot() { if (els.pMail && G.S) els.pMail.classList.toggle('unread', G.mailUnread() > 0); }
   function openMail() {
     const fresh = new Set(G.mail().filter((m) => !m.read).map((m) => m.id));
-    G.mailReadAll();
+    G.mailReadAll(); if (ui.pages) ui.pages.mail = 0; // opens on the newest
     openSheet('mail', 'Mail', ' ', (b, title) => { // ' ': the subtitle is set below, as it changes
       const L = G.mail().slice().reverse(), here = G.mailboxHere(), waiting = L.filter(G.mailWaiting).length;
       title.querySelector('small').textContent = here ? 'A mailbox is here' : waiting ? 'Items are taken at a mailbox, in any town' : `Letters: ${L.length}/${G.MAIL_KEEP}`;
       if (!L.length) { b.append(h('div', { class: 'people' }, 'No mail. Letters about your auctions arrive here.')); return; }
-      const list = h('div', { class: 'list' });
-      for (const m of L) {
+      // eight letters a page, so the screen never scrolls; one with an item still to take comes first, wherever it is
+      const list = h('div', { class: 'list' }), pg = pageOf('mail', L.slice().sort((x, y) => !!G.mailWaiting(y) - !!G.mailWaiting(x)), 8);
+      if (waiting) b.append(h('div', { class: 'sec-h' }, 'Letters', h('small', { class: 'tnum' }, `To take: ${waiting}`)));
+      for (const m of pg.items) {
         if (m.kind === 'letter') { const row = h('button', { class: 'row', onclick: () => openLetter(m) }, h('div', { class: 'ic' }, img(abIcon('song_of_rest'))), h('div', { class: 't' }, h('b', null, m.title), h('small', null, `${m.from}, ${agoText(m.at)}`)), h('div', { class: 'r' }, '›')); if (fresh.has(m.id)) row.classList.add('mail-new'); list.append(row); continue; } // a letter (#256)
         const sub = (m.kind === 'sold' ? `Sold to ${m.buyer}, ` : m.kind === 'reward' ? `${m.gift ? 'Gift from ' + m.from : m.from + ' reward'}, ${m.taken ? 'taken' : 'waiting'}, ` : m.taken ? 'Expired, taken, ' : 'Expired, waiting, ') + agoText(m.at);
         const right = m.kind === 'sold' ? G.moneyText((m.got || 0) + (m.dep || 0)) : G.mailWaiting(m) && here ? 'Take' : '';
@@ -5452,7 +5454,7 @@
         if (fresh.has(m.id)) row.classList.add('mail-new');
         list.append(row);
       }
-      b.append(list);
+      put(b, list, pg.bar);
     });
   }
   function openLetter(m) {
