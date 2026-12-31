@@ -3887,35 +3887,39 @@
     b.append(list);
   }
   const legendStarted = (key) => { const P = G.S.player; return Object.keys(P.done).concat(Object.keys(P.quests)).some((q) => D.QUESTS[q] && D.QUESTS[q].legend === key); };
-  // Legends (v10): story, credit, and whether they join your groups
+  // Legends (v10): a line each, so any number fits; a tap opens one with its story, credit, keepsake and cameos
   function openLegends() {
+    ui.legendKey = null; ui.legendStory = false;
+    const ORANGE = { style: { color: '#ff8000' } };
     openSheet('legends', 'Legends', 'Characters with their own story, who then join your groups', (b) => {
-      const P = G.S.player;
-      for (const key in (D.LEGENDS || {})) {
-        const L = D.LEGENDS[key], on = G.legendUnlocked(key), started = legendStarted(key);
-        b.append(h('div', { class: 'sec-h' }, L.name, h('small', null, on ? (G.legendOn(key) ? 'story done · cameos on' : 'story done · cameos off') : started ? 'story in progress' : 'not met yet')));
-        const box = h('div', { class: 'ai-box' }, h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'legend_' + key))), h('div', { class: 't' }, h('b', { style: { color: '#ff8000' } }, L.name), h('small', null, L.title))));
-        if (on || started) {
-          const open = ui.heroStory === key;
-          if (open) for (const para of L.story) box.append(h('p', { style: { margin: '6px 0' } }, para));
-          box.append(h('button', { class: 'chip', style: { marginTop: '6px' }, onclick: () => { ui.heroStory = open ? null : key; ui.sheetFn(); } }, open ? 'Hide story' : `Read ${L.pronoun || 'their'} story`));
-        }
-        else box.append(h('p', { style: { margin: '6px 0' } }, L.teaser || 'A wood elf knight, said to have died five years ago, has been seen among the ashes of Silverleaf Lodge in the Kinloch Highlands (level 37+).'));
-        if (on) {
-          const mem = G.legendMemory(key);
-          box.append(h('p', { class: 'ai-note' }, `Now and then ${L.short} turns up in one of your group runs, with ${L.pronoun || 'their'} own abilities: ${L.abilities.map((a) => D.ABILITIES[a].name).join(' and ')}.`
-            + (mem.n ? ` Fought beside you ${mem.n} time${mem.n > 1 ? 's' : ''} · last in ${mem.where}.` : '')));
-        }
-        box.append(h('p', { class: 'ai-note' }, L.credit));
-        b.append(box);
-        if (on) {
-          const ks = L.keepsake, wearing = ks && (P.wardrobe || {}).back === ks.look;
-          if (ks) b.append(h('div', { class: 'row', style: { marginTop: '6px' } }, h('div', { class: 'ic' }, img(art('icon', ks.icon))), h('div', { class: 't' }, h('b', { style: { color: '#ff8000' } }, ks.name), h('small', { style: { whiteSpace: 'normal' } }, ks.desc)), h('div')));
-          b.append(h('div', { class: 'btn-row' },
-            ks ? h('button', { class: 'btn' + (wearing ? '' : ' alt'), onclick: () => { G.setKeepsake(wearing ? null : key); ui.sheetFn(); } }, wearing ? `Wearing the ${ks.name}` : `Wear the ${ks.name}`) : null,
-            h('button', { class: 'btn alt', onclick: () => { G.setLegendOn(key, !G.legendOn(key)); ui.sheetFn(); } }, `Cameos: ${G.legendOn(key) ? 'On' : 'Off'}`)));
-        }
+      const P = G.S.player, key = ui.legendKey, L = key && D.LEGENDS[key];
+      const show = (k, story) => () => { ui.legendKey = k; ui.legendStory = !!story; ui.sheetFn(); ui.sheetBody.scrollTop = 0; };
+      const state = (k) => G.legendUnlocked(k) ? 'Story done' : legendStarted(k) ? 'In progress' : 'Not met yet';
+      if (!L) {
+        const pg = pageOf('legends', Object.keys(D.LEGENDS || {}), 7);
+        put(b, h('div', { class: 'list' }, ...pg.items.map((k) => h('button', { class: 'row', onclick: show(k) }, h('div', { class: 'ic' }, img(art('icon', 'legend_' + k))),
+          h('div', { class: 't' }, h('b', ORANGE, D.LEGENDS[k].name), h('small', null, D.LEGENDS[k].title)), h('div', { class: 'r' }, state(k) + ' ›')))), pg.bar);
+        return;
       }
+      const on = G.legendUnlocked(key), who = L.pronoun || 'their';
+      if (ui.legendStory) {
+        b.append(h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: show(key) }, `‹ ${L.short || L.name}`), 'Story'), ...L.story.map((t) => h('p', { style: { margin: '6px 0' } }, t)));
+        return;
+      }
+      b.append(h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: show(null) }, '‹ Legends'), h('small', null, state(key))),
+        h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', 'legend_' + key))), h('div', { class: 't' }, h('b', ORANGE, L.name), h('small', null, L.title))));
+      if (on || legendStarted(key)) b.append(h('button', { class: 'btn alt wide', onclick: show(key, true) }, `Read ${who} story`));
+      else b.append(h('p', null, L.teaser || 'A wood elf knight, said to have died five years ago, has been seen among the ashes of Silverleaf Lodge in the Kinloch Highlands (level 37+).'));
+      if (on) {
+        const mem = G.legendMemory(key), ks = L.keepsake, wearing = ks && (P.wardrobe || {}).back === ks.look;
+        b.append(h('p', { class: 'ai-note' }, `Now and then ${L.short} turns up in one of your group runs, with ${who} own abilities: ${L.abilities.map((a) => D.ABILITIES[a].name).join(' and ')}.`
+          + (mem.n ? ` Fought beside you ${mem.n} time${mem.n > 1 ? 's' : ''} · last in ${mem.where}.` : '')));
+        if (ks) b.append(h('div', { class: 'row' }, h('div', { class: 'ic' }, img(art('icon', ks.icon))), h('div', { class: 't' }, h('b', ORANGE, ks.name), h('small', { style: { whiteSpace: 'normal' } }, ks.desc)), h('div')));
+        b.append(h('div', { class: 'btn-row' },
+          ks ? h('button', { class: 'btn' + (wearing ? '' : ' alt'), onclick: () => { G.setKeepsake(wearing ? null : key); ui.sheetFn(); } }, wearing ? `Wearing the ${ks.name}` : `Wear the ${ks.name}`) : null,
+          h('button', { class: 'btn alt', onclick: () => { G.setLegendOn(key, !G.legendOn(key)); ui.sheetFn(); } }, `Cameos: ${G.legendOn(key) ? 'On' : 'Off'}`)));
+      }
+      b.append(h('p', { class: 'ai-note' }, L.credit));
     });
   }
   // every title, earned ones first; the ones still to earn are greyed with how to earn them
@@ -4662,13 +4666,14 @@
       h('div', { class: 't' }, h('b', null, title), h('small', { style: { whiteSpace: 'normal' } }, sub)), h('div', { class: 'r' }, h('span', { class: 'nav-arr' }, '›')));
   }
   function openLadder() {
-    const f = G.myFaction(), hon = G.pvpStats().honor, mine = G.honorRank(hon).rank, fmt = (n) => n.toLocaleString('en-US');
-    const rows = D.HONOR_RANKS.map((x, i) => { const n = i + 1, got = mine >= n, T = D.TITLES.find((t) => t.id === 'pvp' + n), look = x.look && D.ITEMS[`honor_${f}_${x.look}`];
-      return h('div', { class: 'row' + (got ? '' : ' off') }, h('div', { class: 'ic' }, rankIcon(n, f)),
-        h('div', { class: 't' }, h('b', null, `${n}. ${G.rankName(n, f)}`), h('small', { style: { whiteSpace: 'normal' } }, `${fmt(x.at)} Honor · the title "${T ? G.titleName(T, G.S.player.name) : ''}"${look ? ` and the ${look.name} (a look for your back)` : ''}`)),
-        h('div', { class: 'r' }, got ? h('span', { style: { color: '#5fd46a' } }, '✓') : '')); });
-    showDialog([modeMark('honor', 'Honor') || h('h3', null, 'Honor ranks'), h('p', null, `Honor: ${fmt(hon)}. From battlegrounds and War Mode kills. Never spent; ranks never drop.`),
-      h('div', { class: 'list' }, ...rows), h('p', { class: 'ai-note' }, 'Ranks give titles, an insignia by your name and looks. No power.'),
+    // a rank a line: its name, the Honor it takes, and its look if it has one; the rest is the same for every rank, so it is said once
+    const f = G.myFaction(), hon = G.pvpStats().honor, r = G.honorRank(hon), fmt = (n) => n.toLocaleString('en-US');
+    const rows = D.HONOR_RANKS.map((x, i) => { const n = i + 1, got = r.rank >= n, look = x.look && D.ITEMS[`honor_${f}_${x.look}`];
+      return h('div', { class: 'row' + (got ? '' : n === r.next ? ' next' : ' off') }, h('div', { class: 'ic' }, rankIcon(n, f)),
+        h('div', { class: 't' }, h('b', null, `${n}. ${G.rankName(n, f)}`), look ? h('small', null, `Look: ${look.name}`) : null),
+        h('div', { class: 'r tnum' }, got ? h('span', { style: { color: '#5fd46a' } }, '✓') : fmt(x.at))); });
+    showDialog([modeMark('honor', 'Honor') || h('h3', null, 'Honor ranks'), h('p', { class: 'tnum' }, r.next ? `Honor: ${fmt(hon)}/${fmt(r.nextAt)} to Rank ${r.next}` : `Honor: ${fmt(hon)} · Top rank`),
+      h('div', { class: 'list honor-list' }, ...rows), h('p', { class: 'ai-note' }, 'From battlegrounds and War Mode. Never spent, never lost. Each rank gives a title and an insignia, no power.'),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: closeDialog }, 'Got it'))], true);
   }
   function openWarMode() {
@@ -5917,7 +5922,7 @@
     const tabs = h('div', { class: 'tabbar gf-tabs', role: 'tablist', style: { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' } });
     for (const [k, label] of [['you', 'For You'], ['dungeon', 'Dungeons'], ['raid', 'Raids'], ['wanted', 'Wanted'], ['pvp', 'PvP'], ['trials', 'Trials']]) {
       const n = k === 'you' ? hw.length : 0;
-      tabs.append(h('button', { class: (tab === k ? 'on' : '') + (n ? ' dot' : ''), role: 'tab', 'aria-selected': String(tab === k), onclick: () => { ui.gfTab = k; ui.sheetFn(); } }, label));
+      tabs.append(h('button', { class: (tab === k ? 'on' : '') + (n ? ' dot' : ''), role: 'tab', 'aria-selected': String(tab === k), onclick: () => { ui.gfTab = k; ui.gfView = null; if (ui.pages) ui.pages['gf_' + k] = 0; ui.sheetFn(); } }, label));
     }
     b.append(tabs);
     const qa = G.questActs(); // the activities your quests need (#285), marked on their rows and listed in For You
@@ -5945,6 +5950,7 @@
     };
     const byLevel = (a, c) => a.A.minLvl - c.A.minLvl || kinds.indexOf(actKind(a.A)) - kinds.indexOf(actKind(c.A));
     if (tab === 'you') {
+      const rows = []; // everything in one list, seven to a page
       // groups asking for help, the daily roulette, then what you can do at your level right now
       if (hw.length) {
         for (const r of hw) {
@@ -5952,7 +5958,7 @@
           const marks = `${10 + (r.firstTimers ? 5 : 0) + (r.startIdx ? 3 : 0)}–${15 + (r.firstTimers ? 5 : 0) + (r.startIdx ? 3 : 0)} Marks`;
           const what = r.startIdx ? `Stuck on ${Dg.pulls[r.startIdx].label}` : 'Full run', left = `${Math.ceil((r.expires - Date.now()) / 60000)} min left`, need = r.role === 'dps' ? 'damage dealer' : r.role;
           const go = () => { closeDialog(); closeSheet(); G.joinHelpWanted(r.id); renderAll(); };
-          b.append(h('div', { class: 'row hw gf-row so-row tap', onclick: (e) => { if (e.target.closest('button')) return;
+          rows.push(h('div', { class: 'row hw gf-row so-row tap', onclick: (e) => { if (e.target.closest('button')) return;
             showDialog([h('h3', null, A.name), h('div', { class: 'ai-box' }, ...[['Asked by', r.posterName], ['Needs a', need], ['Help with', what], r.firstTimers ? ['First-timers', 'Yes'] : null, ['Pays', marks], ['Open for', left]].filter(Boolean).map(([l, v]) => h('div', { class: 'ai-row' }, h('span', null, l), h('b', null, v)))),
               h('div', { class: 'btn-row' }, S.queue ? null : h('button', { class: 'btn', onclick: go }, 'Help'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Back'))], true); } },
             actPic(A),
@@ -5961,7 +5967,7 @@
         }
       }
       const rr = G.rouletteReady(), ropts = G.rouletteOptions();
-      if (ropts.length) b.append(h('div', { class: 'row gf-row so-row gf-roulette' },
+      if (ropts.length) rows.push(h('div', { class: 'row gf-row so-row gf-roulette' },
         h('div', { class: 'ic' }, img(art('icon', 'hearthstone'))),
         h('div', { class: 't' }, h('b', null, 'Dungeon Roulette', h('span', { class: 'gf-lvl' }, rr ? 'daily' : `again ${clockAt('day')}`)),
 h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.length} dungeons`} · +15 Marks, bonus loot`)), // issue #14
@@ -5972,9 +5978,11 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
         mine = all.filter(doable).sort((a, c) => c.A.maxLvl - a.A.maxLvl).slice(0, 4);
         b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, mine.length ? 'Nothing at your level. Closest shown; you are synced down.' : 'Nothing to queue for yet. Keep levelling: the first groups open at level 8.'));
       }
-      for (const x of mine) b.append(row(x, true));
+      for (const x of mine) rows.push(row(x, true));
       const forQuests = all.filter((x) => qa[x.k] && doable(x) && !mine.includes(x)).sort(byLevel); // outlevelled or not, if a quest needs it (#285)
-      if (forQuests.length) { b.append(h('div', { class: 'sec-h' }, 'For your quests')); for (const x of forQuests) b.append(row(x, true)); }
+      for (const x of forQuests) rows.push(row(x, true)); // its row says Your quest
+      const pg = pageOf('gf_you', rows, 7);
+      put(b, ...pg.items, pg.bar);
       const next = all.filter((x) => !doable(x) && /^Requires level/.test(x.why)).sort(byLevel)[0];
       if (next) b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, `Next: ${next.A.name}${next.A.name.toLowerCase().startsWith(KIND_LABEL[actKind(next.A)].toLowerCase()) ? '' : ' (' + KIND_LABEL[actKind(next.A)].toLowerCase() + ')'} at level ${next.A.minLvl}.`));
     } else if (tab === 'trials') {
@@ -5982,12 +5990,20 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     } else {
       const ofKind = all.filter((x) => actKind(x.A) === tab).sort(byLevel);
       const now = ofKind.filter(atLevel), up = ofKind.filter((x) => !doable(x)), low = ofKind.filter((x) => doable(x) && P.level > x.A.maxLvl);
+      const more = { up: ['Coming up', up, up.length && (up[0].A.minLvl > P.level ? `From level ${up[0].A.minLvl}` : 'Not open to you yet')], low: ['Earlier', low, 'Below your level, synced to fit'] };
+      const V = more[ui.gfView], view = (k) => () => { ui.gfView = k; if (ui.pages) ui.pages['gf_' + tab + k] = 0; ui.sheetFn(); };
+      if (V && V[1].length) {
+        const pg = pageOf('gf_' + tab + ui.gfView, V[1], 7);
+        put(b, h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: view(null) }, '‹ At your level'), V[0], h('small', { class: 'tnum' }, String(V[1].length))), ...pg.items.map((x) => row(x, false)), pg.bar);
+        return;
+      }
       if (tab === 'pvp') b.append(honorRow()); // your Honor rank and the next step (#57)
       b.append(h('div', { class: 'sec-h' }, 'At your level', h('small', null, `${P.level}`))); // the level once (#495)
       if (!now.length) b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, up.length ? `None at your level. The next opens at level ${up[0].A.minLvl}.` : 'You have outlevelled all of these; they are below, synced to fit.'));
-      for (const x of now) b.append(row(x, false));
-      if (up.length) b.append(...foldSec('gf.up.' + tab, 'Coming up', `${up.length} more from level ${up[0].A.minLvl}`, up.map((x) => row(x, false)), false));
-      if (low.length) b.append(...foldSec('gf.low.' + tab, 'Earlier', `${low.length} you have outlevelled · synced to fit`, low.map((x) => row(x, false)), false));
+      const pg = pageOf('gf_' + tab, now, 5);
+      put(b, ...pg.items.map((x) => row(x, false)), pg.bar);
+      for (const k in more) if (more[k][1].length) b.append(h('button', { class: 'row nav lore-more', onclick: view(k) },
+        h('div', { class: 't' }, h('b', null, `${more[k][0]}: ${more[k][1].length}`), h('small', null, more[k][2])), h('div', { class: 'r' }, '›')));
     }
   }
   // a dungeon's picture in the group finder is its last boss
@@ -6321,6 +6337,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     fight: 'Your abilities are on the bar at the bottom. Tap one to use it; press and hold to read what it does.',
     roll: 'Loot! Need if you will use it, Greed if you would sell it, Pass to leave it to others.',
     run: 'In a group the tank pulls. Tap Pull (or Ready) when you are set; Pace sets how long the group rests.',
+    travel: 'You can craft and answer chat while you travel.',
   };
   const TIP_KEY = 'azsolo.tips';
   function tipState() {
@@ -6337,7 +6354,6 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // the Bard's teaching cards (#256): once per character, at the moment each one helps, always shown (the first-hour tips
   // start off for older players, who roll the first Bards); each opens How Bards play. Numbers come from the data.
   function bardCard(key) {
-    travel: 'You can craft and answer chat while you travel.',
     const P = G.S && G.S.player; if (!P || P.cls !== 'bard' || G.rehearsalNow()) return; // the Rehearsal's own steps teach there
     P.bardSeen = P.bardSeen || {}; if (P.bardSeen[key]) return;
     const R = E.RHYTHM, L = R.lute, win = L.win / L.len, inst = (k) => { const a = D.ABILITIES['play_' + k], r = R[k]; return `${a.name.replace(/^Play the /, '')}: ${r.len} sec rounds, a ${r.win} sec beat, up to ${r.max} verses. Tap its button outside a fight to switch.`; };

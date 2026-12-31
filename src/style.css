@@ -210,6 +210,7 @@ img { max-width: 100%; display: block; }
 .lore-list .row.locked { cursor: default; } .lore-list .row.locked b { color: var(--muted); } .lore-list .row.locked small { white-space: normal; }
 .lore-tabs button { flex: 1 0 auto; padding-inline: 6px; } /* all five fit a phone */
 .lore-more { border-style: dashed; background: none; } .lore-more b { color: var(--muted); }
+.honor-list .row { min-height: 40px; padding-block: 2px; } .honor-list .ic { width: 30px; height: 30px; } .honor-list .row.next { border-color: var(--gold); } .honor-list .r { color: var(--text); }
 .lore-bosses { display: grid; gap: 10px; }
 .lore-boss { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
 .lore-boss .ic { width: 44px; height: 44px; }
@@ -1787,6 +1788,7 @@ button.erow.foe { width: 100%; padding: 0; text-align: left; color: inherit; }
 .so-facts { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 4px; background: #17110a; }
 .so-facts small { display: block; color: var(--muted); font: 600 12px/1.2 var(--body); } .so-facts b { font: 700 15px/1.25 var(--body); color: var(--text); } .so-facts b.ok { color: #5fd46a; } .so-facts b.gold { color: var(--gold); }
 .so-more { display: flex; gap: 6px; } .so-more .chip { flex: 1; min-height: 38px; padding-inline: 4px; text-align: center; }
+@media (max-height: 700px) { .sheet-social .sheet-b:has(> .so-more) { gap: 3px; } .sheet-b:has(> .so-more) .so-row { min-height: 0; padding-block: 1px; } .sheet-b:has(> .so-more) .so-row .chip, .sheet-b > .so-more .chip { min-height: 34px; } .card > .mode-mark:has(~ .honor-list) { width: 58%; } } /* a month's Trials and the Honor ladder on a small phone */
 .so-omen { display: grid; gap: 2px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 4px; } .so-omen b { display: flex; justify-content: space-between; color: var(--gold); } .so-omen small, .so-omen span { font-size: 13px; } .so-omen small { color: var(--muted); }
 .so-note { margin: 0; font-size: 13px; color: var(--muted); }
 .so-guild { grid-template-columns: 44px 1fr; } .so-guild .ic { width: 44px; height: 50px; }
