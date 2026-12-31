@@ -7,7 +7,8 @@
   // #74: what bots say, when and who says it draws from the cosmetic stream (E.crand); everything that decides an outcome
   // (fights, drops, rolls, who joins or leaves a group) stays on Math.random
   const crand = () => E.crand(), cpick = (a) => E.cpick(a);
-  const now = () => Date.now();
+  let behind = 0; // ms: only while G.playAway replays the time you were away, when the clock reads that moment
+  const now = () => Date.now() - behind;
   const lower = (t) => String(t).toLowerCase();
   // Characters: one save per character under azsolo.char.<id>, plus an index for the select screen.
   const OLD_KEY = 'azsolo.save.v1', INDEX_KEY = 'azsolo.chars', CHAR_KEY = (id) => 'azsolo.char.' + id;
@@ -358,6 +359,7 @@
     G.honorLooks(true); // rank looks a character already earned (Honor ranks, #57), without a message
     deliverByes(S); // after the save's own fixes (an older one keeps only open requests)
     try { G.finestOwned(); } catch (e) { /* never stops a load (#593) */ }
+    G.playAway(now() - S.lastSeen); // the app was closed on the way: the trip went on (#248)
     return G.catchUp();
   };
   // Save codes (v9.7.1): "AZS2.<length>.<base64 of the deflated save>", about a fifth of the old size, so a code fits in a
@@ -427,6 +429,24 @@
     move(S.lfAt, 0); move(S.chatHeard, 0); // maps of bot or line to a time (#484)
     for (const [o, k] of [[P, 'potionAt'], [P, 'ghostUntil'], [P, 'hearthAt']]) { const v = o[k]; if (typeof v === 'number' && v > 1e12 && v < S.lastSeen + 30 * 86400000) o[k] = v + d; }
   }
+
+  // The seconds the game stood still (its tab hidden, the app in the background, the phone locked), played forward on
+  // return (#248): health and mana come back, a meal ends, a route rides on, a batch keeps crafting, each at its own
+  // moment. A fight, a run or PvP waits for you, so nothing can hurt you while you look away. Returns the seconds played.
+  const AWAY_MAX = 30 * 60; // sec: longer than any route or batch needs; health is full well before
+  G.playAway = function (ms) {
+    const S = G.S, P = S && S.player; if (!P || !(ms >= 1000) || G.fight || S.run || S.bg || S.brawl || S.snow || S.duelOn || P.fishing) return 0;
+    const total = Math.min(AWAY_MAX, Math.floor(ms / 1000)); let n = 0;
+    try {
+      G.replaying = true;
+      while (n < total) {
+        behind = (total - ++n) * 1000; restTick(1);
+        if (G.fight) break;
+        if (!P.travel && !P.casting && !P.ghostUntil && !P.eating && !P.drinking && P.hp >= G.vitals().maxHp && (G.vitals().resType !== 'mana' || P.res >= G.vitals().maxRes) && !(P.pet && P.pet.hp)) break; // nothing left to wait for
+      }
+    } finally { behind = 0; G.replaying = false; }
+    emit('change'); return n;
+  };
 
   // Time away: rested XP, the server moving on, a news digest.
   G.catchUp = function () {

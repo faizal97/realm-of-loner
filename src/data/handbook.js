@@ -46,7 +46,7 @@
     ] },
     { id: 'world', name: 'Out in the world', icon: 'hearthstone', lessons: [
       { id: 'party', name: 'Join up with a player', lvl: 5, pay: 100, text: 'Tap players here to see who is near, and invite someone your level. They fight beside you, and may come along when you travel.', task: 'Form a party', had: () => false },
-      { id: 'route', name: 'Travel by map', lvl: 6, pay: 100, text: 'Pick any place on the map and Go takes every road there for you.', task: 'Go to a place 2 or more stops away', had: (P) => P.level >= 20 },
+      { id: 'route', name: 'Travel by map', lvl: 6, pay: 100, text: 'Pick any place on the map and Go takes every road there for you, even while you look away.', task: 'Go to a place 2 or more stops away', had: (P) => P.level >= 20 },
       { id: 'bounty', name: 'Take a bounty', lvl: 6, pay: 100, text: 'Bounty Boards stand in towns with an inn. New bounties come every day.', task: 'Accept a bounty', had: (P) => some(P.bounty) },
       { id: 'bounty_done', name: 'Hand in a bounty', lvl: 6, pay: 100, text: 'Hunt what it names, then hand it in at a Bounty Board.', task: 'Finish a bounty', can: (P) => some(P.bounty), had: (P) => Object.values(P.bounty || {}).some((b) => b.done) },
       { id: 'guild', name: 'Join a guild', lvl: 10, pay: 100, text: 'Guildmates chat, run dungeons with you and give perks as your standing grows.', task: 'Get into any guild', had: (P) => P.guild != null && P.guild >= 0 },

@@ -7117,7 +7117,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     G.on('equipped', () => snd('equip', { vol: 0.7 }));
     G.on('collected', () => snd('collect', { gap: 0.5, vol: 0.6 }));
     G.on('castBegin', () => snd('begin', { vol: 0.5 }));
-    G.on('arrive', () => snd('arrive', { vol: 0.45 }));
+    G.on('arrive', () => { if (!G.replaying) snd('arrive', { vol: 0.45 }); }); // not once a stop when a route rode on without you (#248)
     G.on('arrive', profCardSoon); G.on('levelup', profCardSoon); // finding crafting (#76)
     G.on('roll', () => snd('roll', { gap: 0.4, vol: 0.6 }));
     G.on('invite', () => snd('chime', { gap: 0.5, vol: 0.6 }));
@@ -7177,10 +7177,16 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     buildLayout(); bind(); renderAll();
     setTimeout(profCardSoon, 3000); // a character already past 5 with no profession meets it once (#76)
   }
-  let last = performance.now(), cloudTick = 0;
+  let last = performance.now(), cloudTick = 0, lastFrame = Date.now();
+  // the frames that never ran (a hidden tab, the app in the background) are played forward once, whoever notices first (#248)
+  function playMissed() {
+    const ms = Date.now() - lastFrame; lastFrame = Date.now();
+    if (G.S && ms > 2000 && G.playAway(ms - 1000)) renderSoon(); // the frame itself plays the last second
+  }
   function loop(t) {
     requestAnimationFrame(loop); // first (#121): an error below shows once (REPORT) and the game keeps running; it used to stop every frame after it, so only a refresh brought the game back
     const dt = (t - last) / 1000; last = t;
+    playMissed();
     if (G.S) {
       if (dt > 20) resume();
       if (ui.pendingChapter && !ui.sceneBusy && !G.fight && !ui.dialog && !(ui.chapterWait && ui.sheet) && !(window.CS && CS.playing)) { const id = ui.pendingChapter; ui.pendingChapter = null; ui.sceneBusy = true; closeSheet(); setTimeout(() => { const done = () => { ui.sceneBusy = false; }; if (ui.dialog || ui.sheet || G.fight) { ui.pendingChapter = id; ui.chapterWait = true; return done(); } ui.chapterWait = false; if (!(window.CS && CS.unlocked().has(id))) Promise.resolve(playChapter(id)).then(done, done); else done(); }, 2600); } // something opened in the 2.6 s: it waits again (#340) // one at a time; seen on another device (cloud save) in the meantime: skip it
@@ -7202,6 +7208,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   function resume() {
     autoUpdateCheck();
     if (!G.S) return;
+    playMissed();
     const away = Date.now() - G.S.lastSeen;
     if (away > 120000 && !G.fight) { const rep = G.catchUp(); renderAll(); showAway(rep); }
   }
