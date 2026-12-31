@@ -2707,6 +2707,7 @@
   // ---------- item tooltip
   const statName = { str: 'Strength', agi: 'Agility', sta: 'Stamina', int: 'Intellect', spi: 'Spirit' };
   // who: another player's character ({ level, equip }), for a friend's gear: no "can you use it" or compare lines
+  // o.noCmp: opened from the side-by-side card, which already compares
   // o.noSee: shown from the Season's Finest page itself, which never counts as seeing the piece (#593)
   function itemTip(it, extra, who, o) {
     const P = who || G.S.player;
@@ -2771,7 +2772,7 @@
     if (it.look || base.look) t.append(h('div', { style: { color: '#ff80ff' } }, 'Appearance: shows on your character'));
     if ((it.source || base.source) && (!who || B.itemTellable(it.id, G.S.player.level))) t.append(h('div', { class: 'dim' }, (/^(Quest|Grows with you)/.test(it.source || base.source) ? '' : 'Drops from ') + (it.source || base.source))); // someone else's gear: only a place you may be told of (#303)
     if (it.sell && !it.noSell && it.slot !== 'quest') t.append(h('div', { class: 'dim', html: 'Sell Price: ' + moneyHtml(it.sell) }));
-    const cmp = who ? null : compareBlock(it);
+    const cmp = who || (o && o.noCmp) ? null : compareBlock(it);
     if (cmp) t.append(cmp);
     if (extra) t.append(extra);
     return t;
@@ -2800,6 +2801,50 @@
     if (it.q === 0) return line('dim', 'Junk · sell it');
     return null;
   }
+  const GEAR_ROWS = [['dps', 'Damage per second', 1], ['armor', 'Armor', 0], ['str', 'Strength', 0], ['agi', 'Agility', 0], ['sta', 'Stamina', 0], ['int', 'Intellect', 0], ['spi', 'Spirit', 0], ['sp', 'Spell power', 0]];
+  const gearVal = (x, k) => (!x ? 0 : k === 'dps' ? (x.dmg ? (x.dmg[0] + x.dmg[1]) / 2 / x.speed : 0) : k === 'armor' ? x.armor || 0 : k === 'sp' ? x.sp || 0 : (x.stats && x.stats[k]) || 0);
+  // Two items side by side: a drop (or a bag item) against the one you wear. Stat names run down the middle, the new
+  // item's numbers under it with the difference, yours under yours; then what each Effect does. A tap on either item
+  // opens its whole tooltip. Only for gear you can use with something worn in its slot; canCompare says so.
+  const canCompare = (it) => { const cur = D.GEAR_SLOTS.includes(it.slot) && G.S.player.equip[it.slot]; return !!cur && cur !== it && G.canUseItem(it); };
+  function compareCard(it, label, reopen) {
+    const P = G.S.player, cur = P.equip[it.slot], mine = 'Equipped';
+    if (it.id && typeof G.finestSee === 'function') G.finestSee(it.id);
+    const head = (x, tag) => h('button', { class: 'cmp-it', style: `--qc:${(D.QUALITY[x.q] || D.QUALITY[1]).color}`, 'aria-label': `${tag}: ${x.name}. See its details`,
+      onclick: () => showDialog([itemTip(x, null, null, { noCmp: true }), h('button', { class: 'btn alt wide', onclick: reopen }, 'Back')], reopen) },
+    h('small', null, tag + ' ⓘ'), itemIcon(x, 'cmp-ic'), h('b', { class: 'q' + x.q }, x.name));
+    const grid = h('div', { class: 'cmp-g' });
+    // plain: a number that is neither better nor worse when higher (weapon speed)
+    const row = (name, a, b, dp, plain) => {
+      const d = a == null || b == null ? 0 : Number(a.toFixed(dp)) - Number(b.toFixed(dp)), n = (v) => (v == null ? '–' : v ? v.toFixed(dp) : '0');
+      grid.append(h('div', { class: 'cmp-r' }, h('span', { class: 'cmp-a' }, d && !plain ? h('i', { class: d > 0 ? 'up' : 'down' }, `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(dp)}`) : null, h('b', null, n(a))), h('span', { class: 'cmp-n' }, name), h('span', { class: 'cmp-b' }, n(b))));
+    };
+    const pa = G.itemPower(it), pb = G.itemPower(cur);
+    if (pa != null || pb != null) row('Item Power', pa, pb, 0);
+    for (const [k, name, dp] of GEAR_ROWS) {
+      const a = gearVal(it, k), b = gearVal(cur, k);
+      if (a || b) row(name, a, b, dp);
+      if (k === 'dps' && (it.speed || cur.speed)) row('Speed', it.speed, cur.speed, 2, true);
+    }
+    const fa = G.effectOf(it), fb = G.effectOf(cur), up = G.itemScore(it, P.cls, G.role()) - G.itemScore(cur, P.cls, G.role());
+    // the game doesn't judge an effect by stats (v10.10)
+    const verdict = fa || fb ? ['eff', '◆ Upgrade or not depends on the Effect'] : up > 0.01 ? ['up', '▲ Upgrade for you'] : up < -0.01 ? ['down', '▼ Downgrade for you'] : ['', 'About the same for you'];
+    const eff = (x, F, tag, more) => { const L = (P.fxLast || {})[x.effect]; return h('div', { class: 'cmp-e' }, h('div', null, h('b', { class: 'eff' }, F.name), h('small', null, tag)), h('p', null, F.desc(x.lvl || 1, D.fxGrow(x.fxScale, x.effect))), more ? h('small', null, more) : null, L ? h('small', null, lastRunText(L)) : null); };
+    const same = fa && fb && it.effect === cur.effect;
+    const twice = fa && !same && Object.values(P.equip).some((x) => x && x !== cur && x !== it && x.effect === it.effect);
+    const setOf = (x) => D.SETS[x.set || (D.ITEMS[x.id] || {}).set], why = blockReason(it), fin = finMark(it.id);
+    const note = (cls, t) => h('div', { class: 'cmp-note ' + cls }, t);
+    return h('div', { class: 'cmp' },
+      h('div', { class: 'cmp-h' }, head(it, label), head(cur, mine)),
+      why ? note('down', why.text) : null,
+      fin ? note('fin', `Season's Finest: ${FIN_TIER[fin]}`) : null,
+      it.hard ? note('', `Dropped on Hard: ${G.HARD_STEPS} upgrade steps up`) : null,
+      grid,
+      G.hasDur(cur) && !G.durOf(cur) ? note('down', 'Yours is broken: no stats until repaired') : null,
+      setOf(it) !== setOf(cur) ? [[it, label], [cur, mine]].filter(([x]) => setOf(x)).map(([x, t]) => note('fin', `${t}: part of ${setOf(x).name}`)) : null,
+      h('div', { class: 'cmp-v ' + verdict[0] }, verdict[1]),
+      same ? eff(it, fa, 'On both', `Effect strength ${fxPct(it)}, yours ${fxPct(cur)}`) : [fa ? eff(it, fa, label, twice ? `You already have ${fa.name}. It counts once.` : null) : null, fb ? eff(cur, fb, mine) : null]);
+  }
   // Stat-by-stat difference against what's in that slot now.
   function compareBlock(it) {
     const P = G.S.player;
@@ -2808,18 +2853,10 @@
     if (cur === it) return null;
     const box = h('div', { style: { marginTop: '8px', paddingTop: '6px', borderTop: '1px solid #3a3a50', display: 'grid', gap: '1px' } });
     if (!G.canUseItem(it)) { box.append(h('div', { class: 'red' }, `Your class can't use this.`)); return box; }
-    const val = (x, k) => {
-      if (!x) return 0;
-      if (k === 'dps') return x.dmg ? (x.dmg[0] + x.dmg[1]) / 2 / x.speed : 0;
-      if (k === 'armor') return x.armor || 0;
-      if (k === 'sp') return x.sp || 0;
-      return (x.stats && x.stats[k]) || 0;
-    };
-    const rows = [['dps', 'Damage per second', 1], ['armor', 'Armor', 0], ['str', 'Strength', 0], ['agi', 'Agility', 0], ['sta', 'Stamina', 0], ['int', 'Intellect', 0], ['spi', 'Spirit', 0], ['sp', 'Spell power', 0]];
     box.append(h('div', { class: 'dim' }, cur ? `Compared to your ${cur.name}:` : `Your ${D.SLOT_LABEL[it.slot]} slot is empty.`));
     let any = false;
-    for (const [k, label, dp] of rows) {
-      const d = val(it, k) - val(cur, k);
+    for (const [k, label, dp] of GEAR_ROWS) {
+      const d = gearVal(it, k) - gearVal(cur, k);
       if (Math.abs(d) < 0.05) continue;
       any = true;
       box.append(h('div', { class: d > 0 ? 'gr' : 'red' }, `${d > 0 ? '+' : ''}${d.toFixed(dp)} ${label}`));
@@ -3717,8 +3754,8 @@
         const price = !it.noSell && it.slot !== 'quest' ? h('small', { html: ' · sells for ' + moneyHtml((it.sell || 1) * sel.n) }) : null;
         // v10.1.1: the description is pinned too, above the buttons, in its own capped scroll so the grid stays in view
         // #537: the panel is short (name, one fact line, the buttons) so the grid stays in view; Inspect opens the full
-        // tooltip and what you wear in that slot
-        const inspect = () => showDialog([itemTip(it), cur && D.GEAR_SLOTS.includes(it.slot) && cur !== it ? h('div', { class: 'sec-h' }, 'Currently equipped') : null, cur && D.GEAR_SLOTS.includes(it.slot) && cur !== it ? itemTip(cur) : null, h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Close')], true);
+        // tooltip, or the item beside what you wear in that slot
+        const inspect = () => showDialog([canCompare(it) ? compareCard(it, 'In bags', inspect) : itemTip(it), h('button', { class: 'btn alt wide', onclick: closeDialog }, 'Close')], true);
         b.append(h('div', { class: 'bag-acts' }, h('div', { class: 'bag-acts-t bag-brief' }, h('div', null, h('b', { class: 'q' + (it.q || 0) }, it.name + (sel.n > 1 ? ' x' + sel.n : ''), finName(it)), price), h('button', { class: 'btn alt bag-insp', onclick: inspect }, 'Inspect')), itemBrief(it), acts));
       } else b.append(h('p', { style: { color: 'var(--muted)', margin: 0 } }, `Tap an item to inspect it. A green arrow means an upgrade for your role: ${ROLE_NAME[G.role()] || G.role()} (Hero → Role).`));
       const vendorNow = D.PLACES[P.place].vendor || D.PLACES[P.place].gearVendor;
@@ -6159,10 +6196,10 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // inspect a drop: its details next to what you wear, the roll's clock stopped, and the choice right there (v10.4)
   function inspectRoll(i) {
     const R = G.S.run, r = R && R.rolls[i]; if (!r || r.done || r.player) return;
-    const it = r.item, cur = D.GEAR_SLOTS.includes(it.slot) ? G.S.player.equip[it.slot] : null;
+    const it = r.item;
     G.pauseRolls(true);
     const pickIt = (c) => { closeDialog(); G.pauseRolls(false); G.roll(i, c); renderRolls(); };
-    showDialog([itemTip(it), cur ? h('div', { class: 'sec-h' }, 'Currently equipped') : null, cur ? itemTip(cur) : null,
+    showDialog([canCompare(it) ? compareCard(it, 'New', () => inspectRoll(i)) : itemTip(it),
       h('div', { class: 'stick-foot' }, h('p', { class: 'ai-note', style: { margin: 0 } }, 'The roll waits while you look.'),
         h('div', { class: 'btn-row' }, h('button', { class: needFirst(it) ? 'btn' : 'btn alt', onclick: () => pickIt('need') }, 'Need'), h('button', { class: needFirst(it) ? 'btn alt' : 'btn', onclick: () => pickIt('greed') }, 'Greed'), h('button', { class: 'btn alt', onclick: () => pickIt('pass') }, 'Pass')),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn alt wide', onclick: () => { closeDialog(); G.pauseRolls(false); } }, 'Back')))], false);
