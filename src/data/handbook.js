@@ -24,7 +24,7 @@
     { id: 'town', name: 'Town', icon: 'bread', lessons: [
       { id: 'sell', name: 'Sell to a vendor', lvl: 2, pay: 50, text: 'Vendors buy what you don\'t need. Grey items are only for selling.', task: 'Sell an item', had: (P) => P.level >= 10 },
       { id: 'buy', name: 'Buy from a vendor', lvl: 2, pay: 50, text: 'Food and drink restore health and mana faster between fights.', task: 'Buy an item', had: (P) => P.level >= 10 },
-      { id: 'travel', name: 'Take a road', lvl: 3, pay: 50, text: 'Travel, on the world picture, lists the roads out and how long each takes.', task: 'Reach a new place', had: (P) => Object.keys(P.visited || {}).length >= 3 },
+      { id: 'travel', name: 'Take a road', lvl: 3, pay: 50, text: 'Travel, on the world picture, lists the roads out and how long each takes. You can craft and chat on the way.', task: 'Reach a new place', had: (P) => Object.keys(P.visited || {}).length >= 3 },
       { id: 'waystone', name: 'Use your Waystone', lvl: 5, pay: 100, text: 'It takes you home from anywhere, once every 15 minutes. Find it in Travel.', task: 'Go home with it', had: (P) => !!P.hearthAt },
       { id: 'repair', name: 'Repair your gear', lvl: 10, pay: 100, text: 'Gear wears down each time you die, and broken gear gives nothing. Any vendor repairs it.', task: 'Repair at a vendor', can: () => root.G.repairAllCost() > 0, had: () => false },
     ] },

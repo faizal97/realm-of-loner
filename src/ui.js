@@ -1176,8 +1176,9 @@
     if (P.ghostUntil) { p.append(h('div', { class: 'sec-h' }, 'Spirit')); p.append(h('p', null, 'Your spirit is returning to your body. You will come back with half health.')); return; }
     if (P.travel) {
       p.append(h('div', { class: 'sec-h' }, 'On the road'), h('p', null, `Heading to ${D.PLACES[P.travel.to].name}.`),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => openProfessions() }, 'Craft'), h('button', { class: 'btn', onclick: () => { openSocial('chat'); setChatTab('requests'); } }, 'Chat')), // the trip's time is yours to use (#117)
         h('button', { class: 'btn alt wide', onclick: () => G.cancelTravel() }, `Cancel travel · stay in ${D.PLACES[P.place].name}`));
-      taskCards(p); tracker(p); return;
+      tip('travel'); taskCards(p); tracker(p); return;
     }
     if (S.queue) {
       p.append(h('div', { class: 'row', style: { gridTemplateColumns: '34px 1fr auto' } },
@@ -6336,6 +6337,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // the Bard's teaching cards (#256): once per character, at the moment each one helps, always shown (the first-hour tips
   // start off for older players, who roll the first Bards); each opens How Bards play. Numbers come from the data.
   function bardCard(key) {
+    travel: 'You can craft and answer chat while you travel.',
     const P = G.S && G.S.player; if (!P || P.cls !== 'bard' || G.rehearsalNow()) return; // the Rehearsal's own steps teach there
     P.bardSeen = P.bardSeen || {}; if (P.bardSeen[key]) return;
     const R = E.RHYTHM, L = R.lute, win = L.win / L.len, inst = (k) => { const a = D.ABILITIES['play_' + k], r = R[k]; return `${a.name.replace(/^Play the /, '')}: ${r.len} sec rounds, a ${r.win} sec beat, up to ${r.max} verses. Tap its button outside a fight to switch.`; };
