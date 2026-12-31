@@ -6552,20 +6552,26 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
     if (!ui.loreSeen || ui.loreSeenFor !== G.S.id) { ui.loreSeen = new Set(open); ui.loreSeenFor = G.S.id; return; }
     for (const k of open) if (!ui.loreSeen.has(k)) { ui.loreSeen.add(k); toast(`New in your Lore Journal: ${D.LORE[k].title}`, true); }
   }
-  const LORE_TABS = [['story', 'Story', ['story', 'legend']], ['dungeon', 'Dungeons', ['dungeon']], ['zone', 'Zones', ['zone']], ['book', 'Library', ['book']]];
+  const LORE_TABS = [['story', 'Story', ['story']], ['legend', 'Legends', ['legend']], ['dungeon', 'Dungeons', ['dungeon']], ['zone', 'Zones', ['zone']], ['book', 'Library', ['book']]];
+  // what opens the next locked page of a tab, for the one line that stands for them all
+  function loreNext(E) {
+    const L = G.S.player.level, ch = E.chapter && window.CS && CS.byId(E.chapter);
+    if (E.dungeon || E.zone) return L >= loreLvl(E) - 5 ? `Next: ${E.dungeon ? 'clear' : 'visit'} ${E.title}` : `Next: level ${loreLvl(E)}`;
+    return ch && ch.level > L ? `Next: level ${ch.level}` : loreHint(E);
+  }
   function openLore(key) {
-    ui.loreKey = key || null;
+    ui.loreKey = key || null; ui.loreLocked = false;
     openSheet('lore', 'Lore Journal', 'The story so far, to read at your own pace', (b) => {
       const k = ui.loreKey, E = k && D.LORE[k];
       const tabOf = (sec) => (LORE_TABS.find((t) => t[2].includes(sec)) || LORE_TABS[0])[0];
       if (E) ui.loreTab = tabOf(E.section);
       ui.loreTab = ui.loreTab || 'story';
       const read = loreRead();
-      const tabs = h('div', { class: 'tabs' });
+      const tabs = h('div', { class: 'tabs lore-tabs' });
       for (const [t, label, secs] of LORE_TABS) {
         const keys = loreKeys().filter((x) => secs.includes(D.LORE[x].section)); if (!keys.length) continue;
         const fresh = keys.some((x) => loreOpen(x) && !read.has(x));
-        tabs.append(h('button', { class: ui.loreTab === t ? 'on' : '', onclick: () => { ui.loreTab = t; ui.loreKey = null; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, label, fresh ? h('span', { class: 'tab-dot' }) : null));
+        tabs.append(h('button', { class: (ui.loreTab === t ? 'on' : '') + (fresh ? ' dot' : ''), onclick: () => { ui.loreTab = t; ui.loreKey = null; ui.loreLocked = false; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, label));
       }
       b.append(h('div', { class: 'sheet-stick' }, tabs));
       const tab = LORE_TABS.find((t) => t[0] === ui.loreTab) || LORE_TABS[0];
@@ -6587,23 +6593,35 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
           h('button', { class: 'btn alt', disabled: i < 0 || i >= open.length - 1, onclick: () => { ui.loreKey = open[i + 1]; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } }, 'Next ›')));
         return;
       }
-      const L = G.S.player.level;
-      const groups = tab[0] === 'story' ? [['story', 'The Story'], ['legend', 'Legends']] : [[null, null]];
-      for (const [sec, label] of groups) {
-        const keys = inTab.filter((x) => !sec || D.LORE[x].section === sec); if (!keys.length) continue;
-        b.append(h('div', { class: 'sec-h' }, label || tab[1], h('small', null, `${keys.filter(loreOpen).length}/${keys.length} pages`)));
-        const list = h('div', { class: 'list' });
-        for (const x of keys) {
-          const P = D.LORE[x], on = loreOpen(x);
+      // the pages you have, unread ones first (the story keeps its order), a screen at a time; the locked ones are one
+      // line that says what opens next, and a tap lists them with how each opens
+      const L = G.S.player.level, has = inTab.filter(loreOpen), locked = inTab.filter((x) => !loreOpen(x)), list = h('div', { class: 'list lore-list' });
+      const go = (on) => () => { ui.loreLocked = on; ui.sheetFn(); ui.sheetBody.scrollTop = 0; };
+      if (ui.loreLocked && locked.length) {
+        const pg = pageOf('lorelocked_' + tab[0], locked, 7);
+        for (const x of pg.items) {
+          const P = D.LORE[x], place = P.dungeon || P.zone;
           // a locked dungeon or zone keeps its name once you are near its level; story pages stay hidden
-          const named = on || ((P.dungeon || P.zone) && L >= loreLvl(P) - 5);
-          list.append(h('button', { class: 'row' + (on ? '' : ' locked'), onclick: () => { if (!on) return toast(loreHint(P)); ui.loreKey = x; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } },
-            h('div', { class: 'ic' + (P.dungeon ? ' mob' : '') }, on ? img(P.dungeon && P.bosses ? mobArt(Object.keys(P.bosses).pop()) : art('icon', 'journal')) : h('span', { class: 'mark grey' }, '·')),
-            h('div', { class: 't' }, h('b', null, named ? P.title : '???'), h('small', { style: { whiteSpace: 'normal' } }, on ? firstSentence(P.text[0]) : (P.dungeon || P.zone) ? `Level ${loreLvl(P)}. ${loreHint(P)}` : loreHint(P))),
-            h('div', { class: 'r' }, on && !read.has(x) ? h('span', { class: 'chip gold', style: { minHeight: 0, padding: '2px 6px' } }, 'New') : on ? 'Read' : 'Locked')));
+          list.append(h('div', { class: 'row locked' }, h('div', { class: 'ic' }, h('span', { class: 'mark grey' }, '·')),
+            h('div', { class: 't' }, h('b', null, place && L >= loreLvl(P) - 5 ? P.title : '???'), h('small', null, place ? `Level ${loreLvl(P)}. ${loreHint(P)}` : loreHint(P)))));
         }
-        b.append(list);
+        b.append(h('div', { class: 'sec-h' }, h('button', { class: 'chip', onclick: go(false) }, `‹ ${tab[1]}`), 'Locked', h('small', { class: 'tnum' }, `${locked.length} ${locked.length === 1 ? 'page' : 'pages'}`)), list);
+        if (pg.bar) b.append(pg.bar);
+        return;
       }
+      if (tab[0] !== 'story') has.sort((x, y) => read.has(x) - read.has(y));
+      const pg = pageOf('lore_' + tab[0], has, 7);
+      for (const x of pg.items) {
+        const P = D.LORE[x];
+        list.append(h('button', { class: 'row', onclick: () => { ui.loreKey = x; ui.sheetFn(); ui.sheetBody.scrollTop = 0; } },
+          h('div', { class: 'ic' + (P.dungeon ? ' mob' : '') }, img(P.dungeon && P.bosses ? mobArt(Object.keys(P.bosses).pop()) : art('icon', 'journal'))),
+          h('div', { class: 't' }, h('b', null, P.title), h('small', null, firstSentence(P.text[0]))),
+          h('div', { class: 'r' }, read.has(x) ? '›' : h('span', { class: 'chip gold lore-new' }, 'New'))));
+      }
+      if (locked.length) list.append(h('button', { class: 'row nav lore-more', onclick: go(true) },
+        h('div', { class: 't' }, h('b', null, `${locked.length} locked`), h('small', null, loreNext(D.LORE[locked[0]]))), h('div', { class: 'r' }, '›')));
+      b.append(h('div', { class: 'sec-h' }, tab[1], h('small', { class: 'tnum' }, `${has.length}/${inTab.length} pages`)), list);
+      if (pg.bar) b.append(pg.bar);
     });
   }
   const chapterReady = (c) => (!c.after || c.after.some((q) => G.S && G.S.player.done[q])) && (!c.movie || (D.PREPATCH && D.PREPATCH.live && G.prepatchOpen())); // the saga's opening movie: once you reach the pre-patch

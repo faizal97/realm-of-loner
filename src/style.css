@@ -206,6 +206,10 @@ img { max-width: 100%; display: block; }
 .lore-page h3 { margin: 0 0 10px; font: 22px/1.15 var(--display); color: var(--gold); text-wrap: balance; }
 .lore-page p { margin: 0 0 12px; font: 400 16px/1.6 var(--body); color: var(--text); max-width: 34em; text-wrap: pretty; }
 .lore-page > p:first-of-type::first-letter { font: 34px/0.9 var(--display); color: var(--gold); float: left; margin: 4px 6px 0 0; }
+.lore-new { min-height: 0; padding: 2px 6px; font-size: 12px; }
+.lore-list .row.locked { cursor: default; } .lore-list .row.locked b { color: var(--muted); } .lore-list .row.locked small { white-space: normal; }
+.lore-tabs button { flex: 1 0 auto; padding-inline: 6px; } /* all five fit a phone */
+.lore-more { border-style: dashed; background: none; } .lore-more b { color: var(--muted); }
 .lore-bosses { display: grid; gap: 10px; }
 .lore-boss { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
 .lore-boss .ic { width: 44px; height: 44px; }
