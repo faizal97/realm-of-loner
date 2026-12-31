@@ -634,6 +634,16 @@
   CS.unlocked = function () { try { return new Set(JSON.parse(localStorage.getItem(STORE) || '[]')); } catch (e) { return new Set(); } };
   CS.unlock = function (id) { const s = CS.unlocked(); s.add(id); try { localStorage.setItem(STORE, JSON.stringify([...s])); } catch (e) { } };
 
+  // How long a shot's lines stay (#605): each has time to be read, at 15 characters a second and 0.8 s to look down at it.
+  // A line that had less pushes what follows it (later lines, a shake or a card timed after it) and the shot's end back
+  // by the difference; a line with time enough keeps its place. at(t): where a moment of the shot, in seconds, now falls.
+  CS.READ = 15; CS.LOOK = 0.8;
+  CS.pace = function (shot, fill) {
+    const L = shot.lines || [], moved = []; let add = 0;
+    L.forEach((l, i) => { moved.push(add); add += Math.max(0, CS.LOOK + (fill ? fill(l.text) : l.text).length / CS.READ - ((i + 1 < L.length ? L[i + 1].t : shot.dur) - l.t)); });
+    return { dur: shot.dur + add, lines: L.map((l, i) => Object.assign({}, l, { t: l.t + moved[i] })), at: (t) => { let m = 0; L.forEach((l, i) => { if (l.t <= t) m = moved[i]; }); return t + m; } };
+  };
+
   // ------------------------------------------------------------ player
   // env: { art(kind,key) -> url, heroUrl, name, zone, startScene, hereScene, setMusic(name|null) }
   CS.play = function (ch, env) {
@@ -647,7 +657,7 @@
       const $ = (s) => wrap.querySelector(s);
       const stage = $('.cs-stage'), cam = $('.cs-cam'), bg = $('.cs-bg'), fx = $('.cs-fx'), flash = $('.cs-flash');
       CS.playing = ch; CS.music = ch.music || null; if (env.setMusic) env.setMusic(CS.music);
-      let shotIdx = -1, timers = [], anims = [], skipShot = null, done = false, clock = 0;
+      let shotIdx = -1, timers = [], anims = [], skipShot = null, finishLine = () => false, done = false, clock = 0;
       const movieT0 = performance.now();
       const fill = (t) => t.replace('{name}', env.name).replace('{zone}', env.zone);
       const clear = () => { timers.forEach(clearTimeout); timers = []; anims.forEach((a) => { try { a.finish(); if (a.effect && a.effect.target === stage) a.cancel(); } catch (e) { } }); anims = []; }; /* a fade or shake on the stage ends with its shot: a fadeout before the last shot must not keep the next one dark */
@@ -693,8 +703,9 @@
         const who = $('.cs-who'), tx = $('.cs-text');
         who.textContent = line.who || ''; who.hidden = !line.who;
         const text = fill(line.text); let i = 0; tx.textContent = '';
-        const tick = () => { if (done) return; tx.textContent = text.slice(0, ++i); if (i < text.length) timers.push(setTimeout(tick, 22)); };
+        const tick = () => { if (done || i >= text.length) return; tx.textContent = text.slice(0, ++i); if (i < text.length) timers.push(setTimeout(tick, 22)); };
         tick();
+        finishLine = () => { if (i >= text.length) return false; i = text.length; tx.textContent = text; return true; }; // false: it was all there already
       }
       function particles(kind) {
         for (let i = 0; i < 26; i++) {
@@ -707,7 +718,8 @@
         clear();
         shotIdx++; shotAt = performance.now();
         if (shotIdx >= ch.shots.length) return finish();
-        const shot = ch.shots[shotIdx];
+        const raw = ch.shots[shotIdx], timed = ch.movie || ch.trailer, P = timed ? { dur: raw.dur, lines: raw.lines || [], at: (t) => t } : CS.pace(raw, fill); // a movie or trailer keeps its cut
+        const shot = Object.assign({}, raw, { dur: P.dur, lines: P.lines }); finishLine = () => false;
         // swap backdrop and actors
         stage.querySelectorAll('.cs-actor, .cs-card').forEach((n) => n.remove());
         fx.innerHTML = '';
@@ -720,7 +732,7 @@
           if (c.mark) { const m = document.createElement('div'); m.className = 'cs-card-mark'; m.innerHTML = c.mark; cd.append(m); }
           for (const [k, v] of [['kicker', c.kicker], ['text', c.text], ['sub', c.sub]]) if (v) { const t = document.createElement('div'); t.className = 'cs-card-' + k; t.textContent = v; cd.append(t); }
           stage.append(cd);
-          const inAt = (c.at || 0) * 1000, outAt = (c.out != null ? c.out : shot.dur - 0.9) * 1000;
+          const inAt = P.at(c.at || 0) * 1000, outAt = (c.out != null ? P.at(c.out) : shot.dur - 0.9) * 1000;
           if (c.still) { /* already on screen: a cut inside a longer card keeps it up, no fade in */ }
           else if (c.drift) { /* the card fades in and keeps drifting toward the viewer for the whole shot */
             anims.push(cd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, delay: inAt, easing: 'ease-out', fill: 'both' }));
@@ -741,11 +753,11 @@
             const f = ac.from;
             const tf = (x, y) => `translate(${x}%, ${y}%) scaleX(${sx})`;
             const dx = f.x != null ? (f.x - ac.x) * (100 / ac.w) : 0, dy = f.y != null ? -f.y * (100 / ac.w) : 0;
-            anims.push(el.animate([{ transform: tf(dx, dy), opacity: f.o != null ? f.o : 1 }, { transform: tf(0, 0), opacity: 1 }], { duration: (ac.dur || 1.6) * 1000, delay: (ac.delay || 0) * 1000, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }));
+            anims.push(el.animate([{ transform: tf(dx, dy), opacity: f.o != null ? f.o : 1 }, { transform: tf(0, 0), opacity: 1 }], { duration: (ac.dur || 1.6) * 1000, delay: P.at(ac.delay || 0) * 1000, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }));
           }
         }
         for (const f of (shot.fx || [])) {
-          const [name, at] = f.split('@'); const t = at ? +at * 1000 : 0;
+          const [name, at] = f.split('@'); const t = at ? P.at(+at) * 1000 : 0;
           /* fadein@0.4 / fadeout@0.5: a shorter fade, in seconds (a trailer's quick cuts) */
           const fd = (d) => (at ? +at * 1000 : d);
           if (name === 'fadein') anims.push(stage.animate([{ filter: 'brightness(0)' }, { filter: 'brightness(1)' }], { duration: fd(1200), easing: 'ease-out' }));
@@ -754,13 +766,22 @@
           if (name === 'shake') timers.push(setTimeout(() => anims.push(stage.animate([0, -6, 5, -4, 3, -2, 0].map((x, i) => ({ transform: `translate(${x}px, ${i % 2 ? 2 : -2}px)` })), { duration: 700 })), t || 600));
           if (name === 'embers' || name === 'snow' || name === 'ash') particles(name);
         }
-        for (const line of (shot.lines || [])) timers.push(setTimeout(() => typeLine(line), line.t * 1000));
         if (!(shot.lines || []).length) { $('.cs-who').hidden = true; $('.cs-text').textContent = ''; }
         /* a movie's shots are timed from its start, not one after another, so a late frame never pushes it off the beat */
         clock += shot.dur * 1000;
-        const end = setTimeout(next, ch.movie ? Math.max(0, movieT0 + clock - performance.now()) : shot.dur * 1000); timers.push(end);
-        // a tap jumps to the end of the shot (first tap finishes the typing)
-        skipShot = () => { next(); };
+        if (timed) {
+          for (const line of shot.lines) timers.push(setTimeout(() => typeLine(line), line.t * 1000));
+          timers.push(setTimeout(next, ch.movie ? Math.max(0, movieT0 + clock - performance.now()) : shot.dur * 1000));
+          skipShot = () => next();
+          return;
+        }
+        // one line after another, then the next shot. A tap never loses a line (#605): it finishes the one being typed,
+        // then goes on to the next line, then to the next shot
+        const L = shot.lines; let at = -1, wait = null;
+        const go = (i) => { clearTimeout(wait); if (i >= L.length) return next(); at = i; typeLine(L[i]); hold((i + 1 < L.length ? L[i + 1].t : shot.dur) - L[i].t); };
+        const hold = (sec) => { wait = setTimeout(() => go(at + 1), sec * 1000); timers.push(wait); };
+        hold(L.length ? L[0].t : shot.dur);
+        skipShot = () => { if (!finishLine()) go(at + 1); };
       }
       next();
     });
