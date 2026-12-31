@@ -18,8 +18,8 @@ function world(LORE, open, read = [], level = 20) {
   const openSheet = (id, t, s, f) => { ui.sheetFn = () => { body = h('div'); f(body); }; ui.sheetFn(); };
   const pageOf = (key, list, per) => ({ items: list.slice(0, per), bar: list.length > per ? h('div', { class: 'pager' }) : null });
   const G = { S: { player: { level } } }, D = { LORE, MOBS: {} };
-  const openLore = new Function('ui', 'openSheet', 'h', 'G', 'D', 'window', 'CS', 'pageOf', 'loreKeys', 'loreOpen', 'loreRead', 'loreVisible', 'loreLvl', 'loreHint', 'firstSentence', 'markLoreRead', 'renderNavDots', 'img', 'art', 'mobArt',
-    cut('  const LORE_TABS = [', '  const chapterReady = (c) =>') + '; return openLore;')(ui, openSheet, h, G, D, { CS: 1 }, { byId: (id) => ({ level: +id }) }, pageOf, () => Object.keys(LORE), (k) => open.includes(k), () => new Set(read), () => true, (E) => E.lvl, () => 'HINT', (t) => t, (k) => read.push(k), () => {}, () => h('i'), () => '', () => '');
+  const openLore = new Function('ui', 'B', 'openSheet', 'h', 'G', 'D', 'window', 'CS', 'pageOf', 'loreKeys', 'loreOpen', 'loreRead', 'loreVisible', 'loreLvl', 'loreHint', 'firstSentence', 'markLoreRead', 'renderNavDots', 'img', 'art', 'mobArt',
+    cut('  const LORE_TABS = [', '  const chapterReady = (c) =>') + '; return openLore;')(ui, { midName: (n) => n.replace(/^The /, 'the ') }, openSheet, h, G, D, { CS: 1 }, { byId: (id) => ({ level: +id }) }, pageOf, () => Object.keys(LORE), (k) => open.includes(k), () => new Set(read), () => true, (E) => E.lvl, () => 'HINT', (t) => t, (k) => read.push(k), () => {}, () => h('i'), () => '', () => '');
   openLore();
   return { body: () => body, titles: () => byCls(body, 'row').filter((r) => !/lore-more/.test(r.a.class)).map((r) => text(byCls(r, 't')[0].kids[0])), more: () => byCls(body, 'lore-more')[0], tab: (l) => all(body).find((n) => n.tag === 'button' && text(n) === l).a.onclick() };
 }
@@ -32,7 +32,7 @@ test('the locked pages are one line that says what opens next; no ??? rows until
   all(w.body()).find((n) => text(n) === '‹ Story' && n.tag === 'button').a.onclick(); assert.deepStrictEqual(w.titles(), ['A']);
 });
 test('a near dungeon or zone is named as the next one, a far one gives only its level', () => {
-  const near = world({ d: page('dungeon', 'The Pit', { dungeon: 'd', lvl: 24 }) }, []); near.tab('Dungeons'); assert.match(text(near.more()), /Next: clear The Pit/);
+  const near = world({ d: page('dungeon', 'The Pit', { dungeon: 'd', lvl: 24 }) }, []); near.tab('Dungeons'); assert.match(text(near.more()), /Next: clear the Pit/);
   const far = world({ z: page('zone', 'Far Sands', { zone: 'z', lvl: 50 }) }, []); far.tab('Zones'); assert.match(text(far.more()), /Next: level 50/); assert.doesNotMatch(text(far.body()), /Far Sands/);
 });
 test('unread pages come first, but the story keeps its order; a full tab has no locked line', () => {

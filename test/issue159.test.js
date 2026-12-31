@@ -42,12 +42,16 @@ test('marks: a member short of mana has none and the line names them with the nu
   assert.strictEqual(row.ready, false);
   assert.strictEqual(st.rows.filter((r) => !r.me && r.ready).length, S.group.members.length - 1, 'the others are marked');
   const need = Math.round(st.need.mana * 100);
-  assert.strictEqual(G.restLine(), `Waiting for ${m.name}'s mana: 32%, needs ${need}%`);
+  assert.strictEqual(G.restLine(), `Waiting for ${m.name.split('-')[0]}'s mana: 32%, needs ${need}%`);
   // a second one short of health: the furthest behind is named, "+1 more"
   const o = S.group.members.find((x) => x !== m); o.hp = E.statsFor(o).maxHp * 0.45;
-  assert.strictEqual(G.restLine(), `Waiting for ${m.name}'s mana: 32%, needs ${need}% · 1 more waiting`);
+  assert.strictEqual(G.restLine(), `Waiting for ${m.name.split('-')[0]}'s mana: 32%, needs ${need}% · 1 more waiting`);
   o.hp = E.statsFor(o).maxHp * 0.05;
-  assert.strictEqual(G.restLine(), `Waiting for ${o.name}'s health · 1 more waiting`);
+  assert.strictEqual(G.restLine(), `Waiting for ${o.name.split('-')[0]}'s health · 1 more waiting`);
+  // a member from another realm reads as on its nameplate (#579)
+  o.name = 'Darwen-Thornbury';
+  assert.strictEqual(G.restLine(), "Waiting for Darwen's health · 1 more waiting");
+  assert.strictEqual(G.restLineInfo().who.name, 'Darwen');
   fill(S, P); st = G.restState();
   assert.ok(st.rows.filter((r) => !r.me).every((r) => r.ready), 'every member marked');
 });
@@ -84,4 +88,10 @@ test('the tank\'s pull line is never "ready?"', () => {
   const bot = S.group.members[0].bot;
   const lines = new Set(); for (let i = 0; i < 400; i++) lines.add(B.partyLine(bot, 'pull'));
   assert.ok(lines.size >= 2 && ![...lines].some((l) => /ready\?/i.test(l)), [...lines].join(' | '));
+});
+
+test('a place named "The ..." takes a small "the" inside a sentence, and only there (#579)', () => {
+  assert.strictEqual(B.midName('The Tidecrown Citadel'), 'the Tidecrown Citadel');
+  assert.strictEqual(B.midName('Theron\'s Hold'), 'Theron\'s Hold');
+  assert.strictEqual(B.midName(null), '');
 });

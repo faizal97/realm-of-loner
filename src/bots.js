@@ -389,10 +389,12 @@
   // one history entry as a line, or null when it names a place or item the reader's level may not read (#54)
   // lvl: the reader's level. A clear follows the news's rule (B.newsNames: raids and level-60 places at 60, a dungeon
   // from 10 levels below it), an item that and its own level (#303)
+  // a place's name inside a sentence: "Cleared the Tidecrown Citadel", with its capital The only where it stands alone (#579)
+  B.midName = (n) => String(n || '').replace(/^The /, 'the ');
   B.histText = function (e, lvl) {
     const A = D.ACTIVITIES[e.v], it = D.ITEMS[e.v], R = lvl == null ? null : { player: { level: lvl } };
     if (e.k === 'lvl') return `Reached level ${e.v}`;
-    if (e.k === 'clear') return A && (!R || B.newsNames(R, e.v)) ? `Cleared ${A.name} with <${GUILDS[e.w]}>` : null;
+    if (e.k === 'clear') return A && (!R || B.newsNames(R, e.v)) ? `Cleared ${B.midName(A.name)} with <${GUILDS[e.w]}>` : null;
     if (e.k === 'item') return it && (lvl == null || B.itemTellable(e.v, lvl)) ? `Got ${it.name}` : null;
     if (e.k === 'joined') return `Joined <${GUILDS[e.v]}>`;
     if (e.k === 'left') return `Left <${GUILDS[e.v]}>`;
@@ -697,7 +699,7 @@
   const HIST_MS = 3 * 86400000;
   const histNow = (c, k) => { const h = (c.me && c.me.hist) || [], t = Date.now(); for (let i = h.length - 1; i >= 0; i--) if (h[i].k === k && h[i].t > t - HIST_MS && h[i].t <= t) return B.histText(h[i], c.rl) ? h[i] : null; return null; };
   const histLvl = (c) => { const e = histNow(c, 'lvl'); return e && e.v === c.me.level ? e.v : null; };
-  const histAct = (c, mid) => { const e = histNow(c, 'clear'); if (!e || !D.ACTIVITIES[e.v]) return null; const n = D.ACTIVITIES[e.v].name; return mid ? n.replace(/^The /, 'the ') : n; };
+  const histAct = (c, mid) => { const e = histNow(c, 'clear'); if (!e || !D.ACTIVITIES[e.v]) return null; const n = D.ACTIVITIES[e.v].name; return mid ? B.midName(n) : n; };
   const histOurs = (c) => { const e = histNow(c, 'clear'); return e && e.w === c.me.guild && c.me.guild >= 0 ? histAct(c) : null; }; // cleared with the guild they're in now
   const histItem = (c) => { const e = histNow(c, 'item'); return e && D.ITEMS[e.v] ? D.ITEMS[e.v].name : null; };
   const histGuild = (c) => { const e = histNow(c, 'joined'); return e && GUILDS[e.v] && c.me.guild === e.v ? GUILDS[e.v] : null; };

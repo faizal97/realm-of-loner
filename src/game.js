@@ -439,7 +439,7 @@
     // 10 minutes away, with no Deserter and no Honor for the unfinished round (the same rule as a dungeon run)
     if (S.bg && !(G.fight && G.fight.kind === 'bg') && (S.bg.phase === 'done' || away > 600000)) {
       const A = D.ACTIVITIES[S.bg.act] || {}; S.bg = null; emit('instanceLeave', {});
-      sys(`You left ${(A.name || 'the battleground').replace(/^The /, 'the ')}.`);
+      sys(`You left ${B.midName(A.name || 'the battleground')}.`);
     }
     if (away > 120000) {
       const P = S.player;
@@ -4458,7 +4458,7 @@
     if (S.wparty) disbandParty('You left your party for a Trial.');
     const role = G.role(), wait = role === 'tank' ? rnd(4, 10) : role === 'healer' ? rnd(6, 15) : rnd(15, 45);
     S.queue = { act, since: now(), popAt: now() + wait * 1000, trial: lvl };
-    sys(`You are queued for ${D.ACTIVITIES[act].name}, Trial ${lvl}.`);
+    sys(`You are queued for ${B.midName(D.ACTIVITIES[act].name)}, Trial ${lvl}.`);
     emit('change');
     return true;
   };
@@ -4712,7 +4712,7 @@
     const role = G.role();
     const wait = role === 'tank' ? rnd(4, 12) : role === 'healer' ? rnd(8, 20) : rnd(25, 70);
     S.queue = { act, since: now(), popAt: now() + wait * 1000, hard: hard || undefined };
-    sys(`You are queued for ${A.name}${hard ? ' (Hard)' : ''} as ${role === 'tank' ? 'Tank' : role === 'healer' ? 'Healer' : 'Damage'}.`);
+    sys(`You are queued for ${B.midName(A.name)}${hard ? ' (Hard)' : ''} as ${role === 'tank' ? 'Tank' : role === 'healer' ? 'Healer' : 'Damage'}.`);
     emit('change');
   };
   G.leaveQueue = function () { G.S.queue = null; sys('You left the queue.'); emit('change'); };
@@ -4942,7 +4942,7 @@
     stopActions();
     if (D.ACTIVITIES[act].bg) { S.player.travel = null; S.player.route = null; return startBg(act); } // a battleground forms its own two teams
     const grp = formGroup(act, trial ? { trial } : hard ? { hard } : undefined, picked); // the group the pop showed
-    sys(`You have joined a group for ${D.ACTIVITIES[act].name}.`);
+    sys(`You have joined a group for ${B.midName(D.ACTIVITIES[act].name)}.`);
     grp.members.forEach((m, i) => { if (m.cameo || crand() < 0.7) S.pending.push({ at: now() + 800 + i * 1400 + crand() * 1500, bot: m.bot.id, ch: 'party', text: m.cameo ? G.legendLine(m.legend, 'hello') : B.partyLine(m.bot, 'hello'), fromName: m.name }); });
     startRun(act, trial, hard);
     const guest = grp.members.find((m) => m.cameo); if (guest) emit('legendJoin', { key: guest.legend });
@@ -5260,10 +5260,11 @@
   // the status line between pulls (#159): who the group waits for, then your own rest, then everyone ready
   // the line in parts for the screen (#178): who: the member it waits for (their name goes in their class colour),
   // ok: everyone is ready (the line turns green)
+  const restName = (r) => r.name.split('-')[0]; // as the nameplates show it: no realm (#579)
   G.restLineInfo = function () {
     const text = G.restLine(); if (text == null) return null;
     const st = G.restState(), w = G.restWaitsFor && G.restWaitsFor(st);
-    return { text, who: w && !w.me && text.includes(w.name) ? { name: w.name, cls: w.char.cls } : null, ok: /^Everyone ready/.test(text) };
+    return { text, who: w && !w.me && text.includes(restName(w)) ? { name: restName(w), cls: w.char.cls } : null, ok: /^Everyone ready/.test(text) };
   };
   const restShort = (st) => st.rows.filter((r) => !r.met).map((r) => {
     const h = r.hp / r.maxHp / st.need.hp, m = r.mana != null && r.maxMana ? r.mana / r.maxMana / st.need.mana : Infinity;
@@ -5276,7 +5277,7 @@
     const short = restShort(st);
     if (short.length) {
       if (st.capped && !st.tank && st.rested) return 'Pulling anyway.';
-      const { r, mana } = short[0], who = r.me ? 'your' : `${r.name}'s`;
+      const { r, mana } = short[0], who = r.me ? 'your' : `${restName(r)}'s`;
       const what = mana ? `${who} mana: ${Math.floor(r.mana / r.maxMana * 100)}%, needs ${Math.round(st.need.mana * 100)}%` : `${who} health`;
       return `Waiting for ${what}` + (short.length > 1 ? ` · ${short.length - 1} more waiting` : ''); // says what the rest wait for (#495)
     }
@@ -5714,7 +5715,7 @@
       if (fr) { const A = D.ACTIVITIES[fr], end = new Date(d.getFullYear(), d.getMonth(), d.getDate()); end.setDate(end.getDate() + (7 - end.getDay()) % 7); // its Sunday
         out.push({ id: 'raid_' + fr + '_' + dayNum(end), kind: 'now', title: `Featured raid: ${A.name}`, reward: `${G.FEATURED_MARKS} Mentor Marks on your first clear`, art: ['banner', 'raid_' + fr], artHorde: ['banner', 'raid_' + fr + '_h'], to: end,
           text: [`Its first clear this week, on Normal or Hard, gives ${G.FEATURED_MARKS} Mentor Marks${G.raidLooksLeft(fr).length ? ' and a look from its set you don\u2019t have yet' : ''}. A new raid is featured each Monday.`],
-          steps: [{ text: `Clear ${A.name} this week`, check: ['featured_raid', 1], go: 'lfg:raid' }] }); } }
+          steps: [{ text: `Clear ${B.midName(A.name)} this week`, check: ['featured_raid', 1], go: 'lfg:raid' }] }); } }
     if (G.S && G.S.player.level >= 10) out.push(...boards(d)); // the boards last: they're every week's
     if (!G.liveEvents(d).length && !own.length && D.EVENTS) { const k = Object.keys(D.EVENTS).sort((a, b) => G.eventNext(a) - G.eventNext(b))[0]; if (k) out.push({ id: 'ev_next_' + k, kind: 'soon', event: k, art: ['banner', 'ev_' + k], artHorde: ['banner', 'ev_' + k + '_h'], title: D.EVENTS[k].name, text: [D.EVENTS[k].story[0]], steps: [], atDate: G.eventNext(k) }); }
     return out;

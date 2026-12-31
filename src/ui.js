@@ -1828,7 +1828,7 @@
     const go = () => { closeDialog(); G.leaveGroup(); renderAll(); if (typeof after === 'function') after(); };
     if (!R || R.phase === 'done') return go();
     const left = R.pulls.length - R.idx;
-    showDialog([h('h3', null, `Leave ${R.name}?`), h('p', null, `${left} pull${left === 1 ? '' : 's'} left. ${G.deserterFor(R) ? `Leaving now gives Deserter: no groups for ${G.deserterFor(R) / 60000} min.` : 'No Deserter: the group has wiped.'}`),
+    showDialog([h('h3', null, `Leave ${B.midName(R.name)}?`), h('p', null, `${left} pull${left === 1 ? '' : 's'} left. ${G.deserterFor(R) ? `Leaving now gives Deserter: no groups for ${G.deserterFor(R) / 60000} min.` : 'No Deserter: the group has wiped.'}`),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: go }, 'Leave'), h('button', { class: 'btn alt', onclick: closeDialog }, 'Stay'))], true);
   }
   // a finished run says what it was (#597): a raid is not a dungeon
@@ -3290,7 +3290,7 @@
           hint ? h('small', { class: 'obj-src' }, hint) : null); }),
       turninLine(Q, st === 'complete'),
       Q.group ? h('div', { class: 'obj', style: { color: '#8a1a10' } }, `Group quest (${Q.group} players). Use the group finder.`) : null,
-      Q.dungeon ? h('div', { class: 'obj', style: { color: '#8a1a10' } }, `${questDungeon(Q).raid ? 'Raid' : 'Dungeon'} quest. Queue for ${questDungeon(Q).name} in Social.`) : null,
+      Q.dungeon ? h('div', { class: 'obj', style: { color: '#8a1a10' } }, `${questDungeon(Q).raid ? 'Raid' : 'Dungeon'} quest. Queue for ${B.midName(questDungeon(Q).name)} in Social.`) : null,
       h('h4', null, 'Rewards'),
       questXpLine(Q, money),
       ...(() => { const ti = D.TITLES.find((t) => t.need && t.need.quest === qid), ta = Object.keys(D.ABILITIES).find((k) => D.ABILITIES[k].learn === qid); // a title or an ability is a reward too (#526)
@@ -3949,7 +3949,7 @@
     if (S.queue && S.queue.act === act) return [h('button', { class: 'btn alt wide', onclick: () => { G.leaveQueue(); after(); } }, `Leave queue${S.queue.hard ? ' (Hard)' : ''}`)];
     if (why) return [h('button', { class: 'btn wide', disabled: true }, why === 'hidden' ? 'Not on now' : why)];
     if (S.run || S.group || S.queue) return [h('button', { class: 'btn wide', disabled: true }, 'Leave your group first')];
-    out.push(h('button', { class: 'btn wide', onclick: () => { G.queueFor(act); after(); } }, `Queue for ${A.name}`));
+    out.push(h('button', { class: 'btn wide', onclick: () => { G.queueFor(act); after(); } }, `Queue for ${B.midName(A.name)}`));
     out.push(G.lwHardOpen() ? h('button', { class: 'btn alt wide', onclick: () => { G.queueFor(act, { hard: true }); after(); } }, 'Queue on Hard') : h('button', { class: 'btn alt wide', disabled: true }, 'Hard: clear Normal first'));
     return out;
   }
@@ -5894,7 +5894,7 @@
   const ROLE_NAME = { tank: 'Tank', healer: 'Healer', dps: 'Damage' };
   function groupTab(b) {
     const S = G.S, P = S.player;
-    if (S.run) { b.append(h('p', null, `You are in a group for ${S.run.name}.`), h('button', { class: 'btn alt wide', onclick: () => confirmLeaveGroup(() => ui.sheetFn && ui.sheetFn()) }, 'Leave group')); return; }
+    if (S.run) { b.append(h('p', null, `You are in a group for ${B.midName(S.run.name)}.`), h('button', { class: 'btn alt wide', onclick: () => confirmLeaveGroup(() => ui.sheetFn && ui.sheetFn()) }, 'Leave group')); return; }
     // one line: your role, or what you are queued for (the role can't change while you queue)
     const roles = G.roles();
     b.append(S.queue ? h('div', { class: 'gf-queue' }, h('span', null, 'In queue: ', h('b', null, D.ACTIVITIES[S.queue.act].name + (S.queue.trial ? ` · Trial ${S.queue.trial}` : '')), S.queue.popped ? ' · Group ready' : ''),
@@ -6107,7 +6107,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
       h('div', { class: 'ic crest', html: ART.crest ? ART.crest(r.info.name, r.info.faction) : '' }),
       h('div', { class: 't' }, h('b', null, '<' + r.info.name + '>'), h('small', null, r.info.faction === 'horde' ? 'Krugar' : 'Accord'), progSmall(r.pr) || h('small', { class: 'gprog' }, 'Raids: none yet'))))));
     const n = SOC.newestRaid();
-    if (n) b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, `Crestbearer: clear ${n.name} on Hard while it is the newest raid.`));
+    if (n) b.append(h('p', { class: 'ai-note', style: { margin: 0 } }, `Crestbearer: clear ${B.midName(n.name)} on Hard while it is the newest raid.`));
   }
   function guildTab(b) {
     const S = G.S, P = S.player;
@@ -6522,7 +6522,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // where a book turns up: the dungeon of its first source, or the zone of a rare
   function bookWhere(E) {
     const m = Object.keys(E.from || {})[0]; if (!m) return '';
-    for (const dk in D.DUNGEONS) if (D.DUNGEONS[dk].pulls.some((p) => p.mobs.includes(m))) { const A = Object.values(D.ACTIVITIES).find((a) => a.dungeon === dk); return A ? `in ${A.name}` : ''; }
+    for (const dk in D.DUNGEONS) if (D.DUNGEONS[dk].pulls.some((p) => p.mobs.includes(m))) { const A = Object.values(D.ACTIVITIES).find((a) => a.dungeon === dk); return A ? `in ${B.midName(A.name)}` : ''; }
     const pl = Object.values(D.PLACES).find((p) => (p.named || {})[m] || (p.mobs || []).some((x) => x[0] === m));
     return pl ? `in ${pl.zone}` : '';
   }
@@ -6556,7 +6556,7 @@ h('small', null, `${ropts.length === 1 ? '1 dungeon' : `Random, from ${ropts.len
   // what opens the next locked page of a tab, for the one line that stands for them all
   function loreNext(E) {
     const L = G.S.player.level, ch = E.chapter && window.CS && CS.byId(E.chapter);
-    if (E.dungeon || E.zone) return L >= loreLvl(E) - 5 ? `Next: ${E.dungeon ? 'clear' : 'visit'} ${E.title}` : `Next: level ${loreLvl(E)}`;
+    if (E.dungeon || E.zone) return L >= loreLvl(E) - 5 ? `Next: ${E.dungeon ? 'clear' : 'visit'} ${B.midName(E.title)}` : `Next: level ${loreLvl(E)}`;
     return ch && ch.level > L ? `Next: level ${ch.level}` : loreHint(E);
   }
   function openLore(key) {
