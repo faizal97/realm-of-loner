@@ -5,6 +5,9 @@
   // Season's Finest pieces, which drop through the season roll: #593).
   for (const dk in D.DUNGEONS) for (const pl of D.DUNGEONS[dk].pulls) for (const mk of pl.mobs)
     for (const id of (D.MOBS[mk].loot || []).concat(D.MOBS[mk].finest || [])) if (D.ITEMS[id] && !D.ITEMS[id].source) D.ITEMS[id].source = `${D.MOBS[mk].name}, ${D.DUNGEONS[dk].name}`;
+  // an item's source as a line of text: only boss loot ("<boss>, <dungeon>") drops; every other source ("Trials: ...",
+  // "Crafted: ...", "Honor rank 3") already says how you get it
+  D.sourceText = (s) => (/^[^:]+, /.test(s) ? 'Drops from ' : '') + s;
   for (const k in D.ABILITIES) D.ABILITIES[k].id = k; // engine looks up talent effects by ability id
   // a zone's level span by region (#188): the lowest and highest level of its places, leaving out capitals (they span
   // 1-60) and dungeon entrances (gate: the dungeon's levels, not the zone's)

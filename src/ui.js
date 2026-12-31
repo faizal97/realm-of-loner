@@ -2782,7 +2782,7 @@
       t.append(h('div', { style: { color: '#ffd100' } }, `${SET.name} (${worn}/${SET.pieces})`), h('div', { class: worn >= SET.mask ? 'gr' : 'dim' }, `(${SET.mask}) Set: you wear the Grey Hood mask.`));
     }
     if (it.look || base.look) t.append(h('div', { style: { color: '#ff80ff' } }, 'Appearance: shows on your character'));
-    if ((it.source || base.source) && (!who || B.itemTellable(it.id, G.S.player.level))) t.append(h('div', { class: 'dim' }, (/^(Quest|Grows with you)/.test(it.source || base.source) ? '' : 'Drops from ') + (it.source || base.source))); // someone else's gear: only a place you may be told of (#303)
+    if ((it.source || base.source) && (!who || B.itemTellable(it.id, G.S.player.level))) t.append(h('div', { class: 'dim' }, D.sourceText(it.source || base.source))); // someone else's gear: only a place you may be told of (#303)
     if (it.sell && !it.noSell && it.slot !== 'quest') t.append(h('div', { class: 'dim', html: 'Sell Price: ' + moneyHtml(it.sell) }));
     const cmp = who || (o && o.noCmp) ? null : compareBlock(it);
     if (cmp) t.append(cmp);
@@ -3809,7 +3809,7 @@
       // you wearing it, what it is and the button, together over the grid: a tap below changes what is right here
       b.append(h('div', { class: 'wd-try' }, h('img', { src: art('hero', looks(Object.assign({}, P, { wardrobe: W }))), alt: '', draggable: 'false' }), h('div', null,
         h('b', { class: tried ? (tried.have ? 'q' + tried.q : 'muted') : '' }, tried ? tried.name : t === 'hidden' ? 'Hidden' : 'Your gear'),
-        h('small', null, tried ? (tried.have ? (tried.source || 'In your collection') : `Not collected. ${tried.source ? (/^[^:]+, /.test(tried.source) ? 'Drops from ' : '') + tried.source + '.' : tried.hidden ? 'Above your level.' : 'Found in the world.'}`) : t === 'hidden' ? 'Nothing shows here.' : 'What you wear, as it is.'),
+        h('small', null, tried ? (tried.have ? (tried.source || 'In your collection') : `Not collected. ${tried.source ? D.sourceText(tried.source) + '.' : tried.hidden ? 'Above your level.' : 'Found in the world.'}`) : t === 'hidden' ? 'Nothing shows here.' : 'What you wear, as it is.'),
         h('button', { class: 'btn', disabled: same || (tried && !tried.have), onclick: () => { G.setWardrobe(pl, t || null); toast(t === 'hidden' ? `${WPLACE[pl]} hidden.` : tried ? `Showing ${tried.name}.` : 'Showing your gear.', true); ui.sheetFn(); } }, same ? 'Showing' : tried && !tried.have ? 'Not collected' : 'Show this'))));
       const pg = pageOf('wd_' + pl, keys(all), PER);
       const shown = (G.gearLooks(Object.assign({}, P, { dyes: {} })) || {})[pl], dyed = G.renown() && G.dyeable(shown); // gearLooks is null when nothing is worn
