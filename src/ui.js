@@ -1688,43 +1688,46 @@
     const row = (k, v) => h('div', { class: 'ai-row' }, h('span', null, k), h('b', null, v));
     const ago = (t) => { const m = (Date.now() - t) / 60000; return m < 2 ? 'just now' : m < 60 ? `${Math.floor(m)}m ago` : m < 48 * 60 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`; }; // as "back in 3d" reads (#339)
     const role = who.role || b.role;
-    const parts = [h('h3', null, rankBadge(b), h('span', { class: 'cls-' + b.cls }, who.name || b.name)), // the name as the party frame shows it, realm and all (#322)
-      h('p', null, `Level ${(who.level || b.level)} ${raceClass(b)}${role ? ' · ' + (role === 'tank' ? 'Tank' : role === 'healer' ? 'Healer' : 'Damage') : ''}`)];
+    // gear: the set they wear in your group, or the one they always wear at their level (#72)
+    const ch = who.equip ? who : G.botChar(Object.assign({}, live, { role: role || G.mainRole(live) })); // their main role's gear, as the group finder brings them (#388)
     const withMe = (S.run && S.group && S.group.members.includes(who)) || (S.wparty && S.wparty.members.some((m) => m.bot.id === b.id)); // in your party or group: where you are
     const on = withMe || B.isOnline(live, new Date());
-    parts.push(h('div', { class: 'ai-box' },
-      row('Guild', live.guild >= 0 ? `<${B.GUILDS[live.guild]}>` : 'None'),
-      row('Where', whereText(live, withMe))));
+    const parts = [h('div', { class: 'pc-h' }, h('div', { class: 'portrait' }, h('div', { class: 'pclip' }, img(art('portrait', looks(ch))))), h('div', null,
+      h('h3', null, rankBadge(b), h('span', { class: 'cls-' + b.cls }, who.name || b.name)), // the name as the party frame shows it, realm and all (#322)
+      h('p', null, `Level ${(who.level || b.level)} ${raceClass(b)}${role ? ' · ' + (role === 'tank' ? 'Tank' : role === 'healer' ? 'Healer' : 'Damage') : ''}`))),
+      h('div', { class: 'ai-box' }, row('Guild', live.guild >= 0 ? `<${B.GUILDS[live.guild]}>` : 'None'), row('Where', whereText(live, withMe)))];
     // with you: what this character did with them (#72)
     const met = G.metWith(b.id, b), friend = window.SOC && SOC.isFriend(b.id);
     if (met || friend) {
       const A = met && met.where && D.ACTIVITIES[met.where], last = met && met.last ? ago(met.last) : null;
       const rows = [
-          met && met.n ? row('Runs together', String(met.n)) : null,
-          met && met.n ? row('Last run', (A && ok(A.name) ? A.name + ', ' : '') + last) : null,
-          met && met.wipes ? row('Wipes together', String(met.wipes)) : null,
-          // whose loot, with the why a tap away (#322)
-          met && met.ninja ? h('button', { class: 'ai-row', style: { width: '100%' }, onclick: () => toast('They rolled Need on gear for another class and won it.') }, h('span', null, 'Took your loot ', h('small', { class: 'dim' }, '?')), h('b', { style: { color: '#ff6a5a' } }, String(met.ninja))) : null].filter(Boolean);
+          met && met.n ? row('Last run', (A && ok(A.name) ? A.name + ', ' : '') + last) : null].filter(Boolean);
+      // the counts share one line; whose loot, with the why a tap away (#322)
+      const n = (k, v) => h('span', null, k + ' ', h('b', { class: 'tnum' }, String(v)));
+      const counts = met ? [met.n ? n('Runs', met.n) : null, met.wipes ? n('Wipes', met.wipes) : null,
+        met.ninja ? h('button', { class: 'pc-ninja', onclick: () => toast('They rolled Need on gear for another class and won it.') }, 'Took your loot ', h('b', { class: 'tnum' }, String(met.ninja)), ' ⓘ') : null].filter(Boolean) : [];
+      if (counts.length) rows.unshift(h('div', { class: 'pc-n' }, ...counts));
       parts.push(h('div', { class: 'sec-h' }, 'With you', friend ? h('small', { class: 'gold' }, 'Friend') : null), rows.length ? h('div', { class: 'ai-box' }, ...rows) : null); // no empty box (#370)
     }
-    // gear: the set they wear in your group, or the one they always wear at their level (#72)
-    const ch = who.equip ? who : G.botChar(Object.assign({}, live, { role: role || G.mainRole(live) })); // their main role's gear, as the group finder brings them (#388)
-    const list = h('div', { class: 'list' });
-    for (const slot of D.GEAR_SLOTS) {
-      const it = ch.equip[slot]; if (!it) continue;
-      const tip = h('div', { style: { display: 'none' } }); // built on the first tap, so a piece counts as seen only when shown (#593)
-      list.append(h('button', { class: 'row', onclick: () => { if (!tip.firstChild) tip.append(itemTip(it, null, ch)); tip.style.display = tip.style.display === 'none' ? '' : 'none'; } },
-        h('div', { class: 'ic' }, img(art('icon', it.icon))), h('div', { class: 't' }, h('b', { class: 'q' + it.q }, it.name, finName(it)), h('small', null, D.SLOT_LABEL[slot]))), tip); // someone else's gear: the slot, not whether you can use it (no can't-use badge, #322)
+    // ten slots as Hero shows yours; a tap opens the piece, Back returns. Someone else's gear: no can't-use badge (#322)
+    const cap = (ch.level || 0) >= D.LEVEL_CAP, theirIP = cap ? G.avgItemPower(ch.equip) : null, self = () => playerCard(who, back);
+    const piece = (it) => { showDialog([itemTip(it, null, ch), h('button', { class: 'btn alt wide', onclick: self }, 'Back')], self); G.looking = true; }; // the run still waits (#330)
+    parts.push(h('div', { class: 'sec-h' }, 'Gear', theirIP != null ? h('small', null, `Item Power ${theirIP}`) : null), h('div', { class: 'pc-gear' }, ...D.GEAR_SLOTS.map((slot) => {
+      const it = ch.equip[slot], short = D.SLOT_LABEL[slot].replace('Main Hand', 'Main'), ip = it && cap ? G.itemPower(it) : null;
+      return it ? h('button', { class: 'doll-slot q' + it.q, 'aria-label': `${D.SLOT_LABEL[slot]}: ${it.name}`, onclick: () => piece(it) }, img(art('icon', it.icon)), ip != null ? h('span', { class: 'doll-ip tnum' }, ip) : null, finCrest(finMark(it.id), 'fin-b'))
+        : h('div', { class: 'doll-slot empty', role: 'img', 'aria-label': `${D.SLOT_LABEL[slot]}: empty` }, h('span', { class: 'doll-empty' }, short));
+    })));
+    // their own story, newest first: the last three, the rest a tap away. A clear with the guild named above doesn't name it again
+    const theirs = live.guild >= 0 ? ` with <${B.GUILDS[live.guild]}>` : null;
+    const story = (live.hist || []).slice().reverse().map((e) => ({ e, t: B.histText(e, lv) })).filter((x) => x.t && ok(x.t)).map((x) => (theirs && x.t.endsWith(theirs) ? { e: x.e, t: x.t.slice(0, -theirs.length) } : x));
+    if (story.length) {
+      const line = (x) => h('div', { class: 'ai-row' }, h('span', null, x.t), h('b', null, ago(x.e.t))), box = h('div', { class: 'ai-box' }, ...story.slice(0, 3).map(line));
+      parts.push(h('div', { class: 'sec-h' }, 'Lately', story.length > 3 ? h('button', { class: 'linkbtn pc-more', onclick: (e) => { e.currentTarget.remove(); box.append(...story.slice(3).map(line)); } }, `${story.length - 3} more`) : null), box);
     }
-    const theirIP = (ch.level || 0) >= D.LEVEL_CAP ? G.avgItemPower(ch.equip) : null;
-    parts.push(h('div', { class: 'sec-h' }, 'Gear', h('small', null, theirIP != null ? `Item Power ${theirIP} · tap to inspect` : 'tap to inspect')), list);
-    // their own story, newest first
-    const story = (live.hist || []).slice().reverse().map((e) => ({ e, t: B.histText(e, lv) })).filter((x) => x.t && ok(x.t));
-    if (story.length) parts.push(h('div', { class: 'sec-h' }, 'Lately'), h('div', { class: 'ai-box' }, ...story.map((x) => h('div', { class: 'ai-row' }, h('span', null, x.t), h('b', null, ago(x.e.t))))));
     // their friends and rival: each opens their own card
     const circle = B.circle(S, live), nm = (x) => h('button', { class: 'chip', onclick: () => playerCard(x, () => playerCard(who, back)) }, h('span', { class: 'cls-' + x.cls }, x.name));
     if (circle.pals.length || circle.rival) parts.push(h('div', { class: 'sec-h' }, 'Their people'), h('div', { class: 'chips' },
-      circle.pals.some(Boolean) ? h('small', { style: { alignSelf: 'center', margin: '0 4px 0 0' } }, 'Friends:') : null, ...circle.pals.filter(Boolean).map(nm), circle.rival ? h('small', { style: { alignSelf: 'center', margin: '0 4px' } }, 'Rival:') : null, circle.rival ? nm(circle.rival) : null));
+      ...circle.pals.filter(Boolean).map((x, i) => (i ? nm(x) : h('span', { class: 'pc-who' }, h('small', null, 'Friends:'), nm(x)))), circle.rival ? h('span', { class: 'pc-who' }, h('small', null, 'Rival:'), nm(circle.rival)) : null));
     parts.push(h('p', { class: 'bio' }, B.bio(live)));
     const btns = h('div', { class: 'btn-row' });
     const mine = B.factionOf(live) === G.myFaction(), inParty = S.wparty && S.wparty.members.some((m) => m.bot.id === b.id);
@@ -1738,7 +1741,7 @@
     if (friend) btns.append(h('button', { class: 'btn alt', onclick: () => { showDialog([h('h3', null, `Remove ${b.name} as a friend?`), h('p', null, G.friendElsewhere(b.id) ? 'They stop counting as your friend on this character. Help them again to be friends.' : 'They stop counting as your friend, and may quit the realm. Help them again to be friends.'),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => { G.unfriend(b.id); toast(`Removed ${b.name} as a friend.`); playerCard(who, back); } }, 'Remove'), h('button', { class: 'btn alt', onclick: () => playerCard(who, back) }, 'Cancel'))], () => playerCard(who, back)); G.looking = true; } }, 'Remove friend')); // the run still waits (#330)
     btns.append(h('button', { class: 'btn alt', onclick: () => (back ? back() : closeDialog()) }, back ? 'Back' : 'Close'));
-    parts.push(btns);
+    parts.push(h('div', { class: 'stick-foot' }, btns)); // Invite and Close stay in view
     showDialog(parts, back || true);
     G.looking = true; // the run waits to pull while you read (#323)
   }
