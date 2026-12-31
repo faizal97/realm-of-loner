@@ -944,11 +944,12 @@
       if (e.type === 'tele' && e.what === 'dodge' && tgt && tgt.kind === 'player') fct(e.tgt, 'Avoided', 'small');
       if (e.type === 'tele' && e.what === 'cut') fct(e.src, 'Interrupted', 'small');
       if (e.type === 'countdown') toast(`${e.name}: ${Math.round(e.until - C.t)} sec to kill her`); // Longnight's midnight
-      // a slam on the tank (#179): each answer says what it did, where it happened
-      if (e.type === 'tele' && e.what === 'kick') fct(e.by, `Kicked −${e.off}x`, 'small');
-      if (e.type === 'tele' && e.what === 'mend') fct(e.tgt, `Guarded −${e.off}x`, 'heal small');
+      // a slam on the tank (#179): each answer says what it did, where it happened; no number once the slam is at its smallest (#602)
+      const less = (x) => (x.off > 0 ? ` −${x.off}x` : '');
+      if (e.type === 'tele' && e.what === 'kick') fct(e.by, `Kicked${less(e)}`, 'small');
+      if (e.type === 'tele' && e.what === 'mend') fct(e.tgt, `Guarded${less(e)}`, 'heal small');
       if (e.type === 'tele' && e.what === 'block') fct(e.tgt, 'Blocked', 'small');
-      if (e.type === 'tele' && e.what === 'brace') fct(e.tgt, `Braced −${e.off}x`, 'small');
+      if (e.type === 'tele' && e.what === 'brace') fct(e.tgt, `Braced${less(e)}`, 'small');
       if (e.type === 'tele' && e.what === 'kickfull' && C.units[e.by] && C.units[e.by].kind === 'player') fct(e.by, 'Kicks full', 'small');
       if (e.type === 'dmg') {
         const school = e.school && e.school !== 'physical' ? e.school : '';

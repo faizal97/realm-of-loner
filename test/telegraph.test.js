@@ -308,6 +308,19 @@ test('a raid slam is braced, not blocked: the tank\'s defensive takes 1.5x off a
   E.TELE.on.clear(); for (const k of ON) E.TELE.on.add(k);
 });
 
+test('each answer to a slam reports what it really took off, nothing once the slam is at its floor (#602)', () => {
+  const raid = () => { const f = slamFight('mage', 20); f.m.key = 'golemagg'; f.m.special = { kind: 'slam', t: 0 }; f.m.hardX = []; E.TELE.on.add('slam'); return Object.assign(f, { t: startOf(f.C) }); }; // 3.5x, floor 2x
+  const kick = ({ C, u, m }) => assert.strictEqual(E.use(C, u, D.INTERRUPTS.mage, m.uid), null);
+  const a = raid(); kick(a);
+  assert.deepStrictEqual(evs(a.C, 'kick').map((e) => [e.off, e.size]), [[0.5, 3]], 'a kick with room takes its full 0.5x');
+  a.tank.auras.push({ id: 'shield_wall', until: 1e9 }); E.tick(a.C, 0.1);
+  assert.deepStrictEqual(evs(a.C, 'brace').map((e) => [e.off, e.size]), [[1, 2]], 'only 1x of the brace\'s 1.5x was left above the floor');
+  const b = raid(); b.t.mended = true; b.t.kicks.add('other'); // 2x already
+  b.tank.auras.push({ id: 'shield_wall', until: 1e9 }); E.tick(b.C, 0.1); kick(b);
+  assert.deepStrictEqual([...evs(b.C, 'brace'), ...evs(b.C, 'kick')].map((e) => [e.off, e.size]), [[0, 2], [0, 2]], 'at the floor nothing comes off');
+  E.TELE.on.clear(); for (const k of ON) E.TELE.on.add(k);
+});
+
 test('a dungeon slam is still blocked by the tank\'s defensive', () => {
   const { C, m, tank } = slamFight('mage', 20); m.key = 'oggleflint'; m.special = { kind: 'slam', t: 0 }; m.hardX = []; E.TELE.on.add('slam');
   tank.auras.push({ id: 'shield_wall', until: 1e9 });

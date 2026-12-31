@@ -1262,6 +1262,8 @@
   E.answersOf = (u, ans) => (!u.cls ? [] : ans === 'step' ? ['step_back'] : D.CLASSES[u.cls].abilities.filter((id) => knows(u, id) && (ans === 'guard' ? D.ABILITIES[id].defensive : ans === 'mend' ? isMend(D.ABILITIES[id]) : D.ABILITIES[id].interrupt || D.ABILITIES[id].stun)));
   // a slam on the tank (#179): its size now, from what the team has done during the bar
   E.teleSize = (t) => Math.max(E.teleNum(t, 'floor'), E.teleNum(t, 'size') - (t.mended ? E.teleNum(t, 'mend') : 0) - (t.braced ? t.brace : 0) - E.teleNum(t, 'kick') * Math.min(E.teleNum(t, 'kickCap'), t.kicks ? t.kicks.size : 0));
+  // what an answer really took off a slam (#602): `was` is its size before; 0 when it was already at its floor
+  const teleOff = (t, was) => Math.round((was - E.teleSize(t)) * 100) / 100;
   // A tank buster's style (#179): each boss's slam has its own name (D.MOBS[key].buster: { style, name, text }) and one of
   // these styles' numbers. crush is TELE's own numbers. size: unanswered; mend: a shield or quick heal takes off; kick: each
   // interrupt or stun takes off; kickCap: kicks that count; floor: never smaller (crush starts at 2x: 2.5x made good groups
@@ -1326,17 +1328,17 @@
   // a braced slam (#179): the tank's defensive takes t.brace off, once; the screen shows it as the tank's pip
   function braceTele(C, m, t, used) {
     if (t.braced || (!used && !tankGuarded(C, t))) return;
-    t.braced = true; t.done.add(t.victim);
-    ev(C, { type: 'tele', src: m.uid, what: 'brace', tgt: t.victim, name: t.name, size: E.teleSize(t), off: t.brace });
+    const was = E.teleSize(t); t.braced = true; t.done.add(t.victim);
+    ev(C, { type: 'tele', src: m.uid, what: 'brace', tgt: t.victim, name: t.name, size: E.teleSize(t), off: teleOff(t, was) });
   }
   function cutCast(C, u, m) {
     const t = m.tele; if (!t) return;
     if (t.who === 'cast') { ev(C, { type: 'tele', src: m.uid, what: 'cut', by: u.uid, name: t.name }); m.tele = null; }
-    else if (t.who === 'target' && !t.kicks.has(u.uid) && t.kicks.size < E.teleNum(t, 'kickCap')) { t.kicks.add(u.uid); ev(C, { type: 'tele', src: m.uid, what: 'kick', by: u.uid, name: t.name, size: E.teleSize(t), off: E.teleNum(t, 'kick') }); } // a kick weakens a slam, up to its kickCap
+    else if (t.who === 'target' && !t.kicks.has(u.uid) && t.kicks.size < E.teleNum(t, 'kickCap')) { const was = E.teleSize(t); t.kicks.add(u.uid); ev(C, { type: 'tele', src: m.uid, what: 'kick', by: u.uid, name: t.name, size: E.teleSize(t), off: teleOff(t, was) }); } // a kick weakens a slam, up to its kickCap
     else if (t.who === 'target') ev(C, { type: 'tele', src: m.uid, what: 'kickfull', by: u.uid, name: t.name }); // a kick after the slam's kicks were full
   }
   function mendTele(C, v, u) {
-    for (const m of alive(foes(C, v))) { const t = m.tele; if (t && t.who === 'target' && t.victim === v.uid && !t.mended) { t.mended = true; ev(C, { type: 'tele', src: m.uid, what: 'mend', by: u && u.uid, tgt: v.uid, name: t.name, size: E.teleSize(t), off: E.teleNum(t, 'mend') }); } }
+    for (const m of alive(foes(C, v))) { const t = m.tele; if (t && t.who === 'target' && t.victim === v.uid && !t.mended) { const was = E.teleSize(t); t.mended = true; ev(C, { type: 'tele', src: m.uid, what: 'mend', by: u && u.uid, tgt: v.uid, name: t.name, size: E.teleSize(t), off: teleOff(t, was) }); } }
   }
   function answerTele(C, u, ans) {
     for (const m of alive(foes(C, u))) { const t = m.tele; if (t && E.teleAnswer(t) === ans && (t.who === 'all' || t.victim === u.uid)) { t.done.add(u.uid); if (ans === 'guard' && t.brace != null) braceTele(C, m, t, true); else if (ans === 'guard') ev(C, { type: 'tele', src: m.uid, what: 'block', tgt: u.uid, name: t.name }); } }
