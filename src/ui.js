@@ -1175,7 +1175,7 @@
     if (S.brawl && !G.fight) { brawlPanel(p); p.scrollTop = scroll; return; }
     if (P.ghostUntil) { p.append(h('div', { class: 'sec-h' }, 'Spirit')); p.append(h('p', null, 'Your spirit is returning to your body. You will come back with half health.')); return; }
     if (P.travel) {
-      p.append(h('div', { class: 'sec-h' }, 'On the road'), h('p', null, `Heading to ${D.PLACES[P.travel.to].name}.`),
+      p.append(h('div', { class: 'sec-h' }, 'On the road'), ...[tripParty()].filter(Boolean),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => openProfessions() }, 'Craft'), h('button', { class: 'btn', onclick: () => { openSocial('chat'); setChatTab('requests'); } }, 'Chat')), // the trip's time is yours to use (#117)
         h('button', { class: 'btn alt wide', onclick: () => G.cancelTravel() }, `Cancel travel · stay in ${D.PLACES[P.place].name}`));
       tip('travel'); taskCards(p); tracker(p); return;
@@ -1639,6 +1639,13 @@
   function healLine() {
     const m = G.healPick();
     return m ? ['Healing: ', h('span', { class: 'cls-' + m.cls }, m.name)] : ['Healing: ', h('span', { class: 'heal-you' }, 'you'), h('span', { class: 'heal-hint' }, 'tap a member to heal them')];
+  }
+  // on the road (#108): who of your party comes along and who stays behind, a line each; null without a party
+  function tripParty() {
+    const W = G.S.wparty; if (!W) return null;
+    const stay = (W.trip && W.trip.stay) || [], names = (l) => l.flatMap((m, i) => [i ? ', ' : '', h('b', { class: 'cls-' + m.cls }, m.name.split('-')[0])]);
+    const line = (label, l) => l.length ? h('div', { class: 'ai-row' }, h('span', null, label), h('span', null, ...names(l))) : null;
+    return h('div', { class: 'ai-box' }, ...[line('Coming along', W.members.filter((m) => !stay.includes(m.bot.id))), line('Staying here', W.members.filter((m) => stay.includes(m.bot.id)))].filter(Boolean));
   }
   function partyBlock(p) {
     const S = G.S, C = G.fight;

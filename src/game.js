@@ -1404,10 +1404,10 @@
     const P = G.S.player;
     const r = G.route(P.place, dest);
     if (!r) return toast(`There's no way from here to ${D.PLACES[dest].name}.`);
-    G.travelTo(r.path[1]);
+    G.travelTo(r.path[1], false, r.path);
     if (P.travel) { P.route = r.path.slice(2); if (P.route.length) G.lessonDo('route'); if (P.route.length) sys(`Route to ${D.PLACES[dest].name}: ${r.path.slice(1).map((p) => D.PLACES[p].name).join(' → ')}.`); }
   };
-  G.travelTo = function (dest, keepRoute) {
+  G.travelTo = function (dest, keepRoute, path) { // path: the whole way, on the first leg of a route
     const S = G.S, P = S.player;
     if (!keepRoute) P.route = null;
     if (G.fight || S.run || S.bg) return toast('You can\'t travel right now.');
@@ -1419,6 +1419,7 @@
     if (G.stormBlocks(dest)) return toast(G.STORM_TEXT);
     P.travel = { to: dest, from: P.place, start: now(), end: now() + secs * 1000 };
     stopActions();
+    if (!keepRoute) partySetsOff(path || [P.place, dest]);
     emit('change');
   };
   // Cancel a trip: you never left the place this leg started from (as when a fight on the road stops you), and the
@@ -1490,7 +1491,8 @@
     const st = G.stats();
     // travel
     if (P.travel && t >= P.travel.end) {
-      P.place = P.travel.to; P.travel = null;
+      const left = P.travel.from; P.place = P.travel.to; P.travel = null;
+      partyArrives(left);
       arrive();
       // the next leg of a route
       if (P.route && P.route.length) {
@@ -4265,7 +4267,7 @@
   // opts.until: keep the party at least this long (a request's own time window).
   function addToParty(bot, opts) {
     const S = G.S; opts = opts || {};
-    if (!S.wparty) S.wparty = { members: [], place: S.player.place, until: now() + rnd(4, 8) * 60000 };
+    if (!S.wparty) S.wparty = { members: [], place: S.player.place, at: now(), until: now() + rnd(4, 8) * 60000 };
     if (opts.meet && opts.meet !== S.player.place) { S.wparty.place = opts.meet; S.wparty.meet = true; }
     if (opts.until) S.wparty.until = Math.max(S.wparty.until, opts.until);
     if (S.wparty.members.length >= PARTY_MAX - 1 || S.wparty.members.some((m) => m.bot.id === bot.id)) return;
@@ -4362,6 +4364,46 @@
     S.flags.nextInvite = now() + DECLINE_GAP;
   };
   G.setInvites = function (on) { G.S.flags.noInvites = !on; emit('change'); };
+  // ---- who comes along when you travel (#108). Each member decides for itself as you set off, says why if it stays, and
+  // is left behind when you arrive, so a cancelled trip costs nobody. The answer is fixed for a party and a destination:
+  // setting off again never asks twice. The party's time is not extended. Never into a place far above its level.
+  const BOAT = /boat|ship|zeppelin/i;
+  const partyDice = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); return ((x ^ (x >>> 15)) >>> 0) / 4294967296; };
+  // { odds: 0-1, why: what it says if it stays } for one member and a way (place keys, from here to the destination)
+  G.followOdds = function (m, path) {
+    const S = G.S, dest = path[path.length - 1], from = D.PLACES[path[0]], to = D.PLACES[dest], id = m.bot.id, b = S.bots.find((x) => x.id === id) || m.bot;
+    const task = (S.chat || []).some((x) => { const a = x.act; return a && a.state === 'open' && a.accepted && a.bot === id && (a.kind === 'help_kill' || a.kind === 'quest_team') && a.place !== dest; });
+    if (task) return { odds: 0, why: 'stayTask' };
+    const side = G.placeFaction(dest); if (side && side !== B.factionOf(b)) return { odds: 0, why: 'stay' };
+    if (to.lvl && to.lvl[0] > b.level + 2) return { odds: 0, why: 'stayHigh' };
+    const friend = !!((S.soc && S.soc.friends) || {})[id], mate = S.player.guild >= 0 && b.guild === S.player.guild; // -1: no guild
+    let zones = 0, boat = false;
+    for (let i = 1; i < path.length; i++) { const p = D.PLACES[path[i - 1]], q = D.PLACES[path[i]]; if (p.zone !== q.zone) zones++; if (BOAT.test((p.via && p.via[path[i]]) || '')) boat = true; }
+    if (boat && !friend) return { odds: 0, why: 'stayBoat' };
+    let odds = zones === 0 ? 0.65 : zones === 1 ? 0.3 : 0.12, why = zones ? 'stayFar' : 'stay';
+    odds += friend ? 0.3 : mate ? 0.2 : 0;
+    const plan = B.placeFor(b, new Date(now())); // where it was going to quest anyway
+    if (plan === dest || (zones && D.PLACES[plan] && D.PLACES[plan].zone === to.zone)) odds += 0.25;
+    if (to.lvl && b.level > to.lvl[1] + 3) { odds -= 0.3; why = 'stayLow'; } // nothing left for it there
+    return { odds: clamp(odds, 0, 0.97), why };
+  };
+  function partySetsOff(path) {
+    const W = G.S.wparty; if (!W || W.meet) return; // meeting somewhere: they are already on their way there
+    const dest = path[path.length - 1], stay = [];
+    if (W.trip && W.trip.dest === dest && W.trip.from === path[0]) return; // setting off again after a cancel: they already answered
+    W.members.forEach((m) => { const o = G.followOdds(m, path); if (partyDice(`${m.bot.id}|${dest}|${path[0]}|${W.at || 0}`) >= o.odds) { stay.push(m.bot.id); partySay(m, B.partyLine(m.bot, o.why)); } });
+    W.trip = { dest, from: path[0], stay };
+    const come = W.members.filter((m) => !stay.includes(m.bot.id));
+    if (come.length && crand() < 0.6) { const m = cpick(come); partySay(m, B.partyLine(m.bot, 'follow')); }
+  }
+  function partyArrives(from) {
+    const S = G.S, W = S.wparty; if (!W) return;
+    if (W.meet) { if (S.player.place === W.place) W.meet = false; return; }
+    const stay = (W.trip && W.trip.stay) || [], gone = W.members.filter((m) => stay.includes(m.bot.id));
+    W.members = W.members.filter((m) => !gone.includes(m)); W.trip = null; W.place = S.player.place;
+    if (gone.length) sys(`${gone.map((m) => m.name).join(' and ')} stayed in ${B.midName(D.PLACES[from].name)}.${W.members.length ? '' : ' Your party has disbanded.'}`);
+    if (!W.members.length) S.wparty = null;
+  }
   function partyTick() {
     const S = G.S, P = S.player, t = now();
     if (S.wparty) {

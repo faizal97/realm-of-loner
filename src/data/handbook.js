@@ -45,7 +45,7 @@
       { id: 'glow', name: 'Follow the glow', lvl: 34, pay: 500, quiet: true, text: 'Some hits light up an ability for a few seconds: free, instant or ready at once.', task: 'Use an ability while it glows', had: () => false },
     ] },
     { id: 'world', name: 'Out in the world', icon: 'hearthstone', lessons: [
-      { id: 'party', name: 'Join up with a player', lvl: 5, pay: 100, text: 'Tap players here to see who is near, and invite someone your level. They fight beside you.', task: 'Form a party', had: () => false },
+      { id: 'party', name: 'Join up with a player', lvl: 5, pay: 100, text: 'Tap players here to see who is near, and invite someone your level. They fight beside you, and may come along when you travel.', task: 'Form a party', had: () => false },
       { id: 'route', name: 'Travel by map', lvl: 6, pay: 100, text: 'Pick any place on the map and Go takes every road there for you.', task: 'Go to a place 2 or more stops away', had: (P) => P.level >= 20 },
       { id: 'bounty', name: 'Take a bounty', lvl: 6, pay: 100, text: 'Bounty Boards stand in towns with an inn. New bounties come every day.', task: 'Accept a bounty', had: (P) => some(P.bounty) },
       { id: 'bounty_done', name: 'Hand in a bounty', lvl: 6, pay: 100, text: 'Hunt what it names, then hand it in at a Bounty Board.', task: 'Finish a bounty', can: (P) => some(P.bounty), had: (P) => Object.values(P.bounty || {}).some((b) => b.done) },

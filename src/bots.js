@@ -1027,6 +1027,14 @@
       leave: ['gtg sorry', 'i have to go', 'dinner, bye'],
       rage: ['this is a waste of time', 'im out', 'gg bad group'],
       afk: ['brb 1 min', 'phone sry', 'afk sec'],
+      // #108: you set off somewhere: coming along, or staying and why
+      follow: ['right behind you', 'coming', 'omw', 'lead the way', 'ok lets go', 'sure, following', 'im with you', 'ok moving', 'wait up'],
+      stay: ['gonna stay here, not done yet. gl!', 'ill stay, still got a quest here. gl', 'im staying, ty for the group', 'gonna finish up here, cya', 'staying here a bit, have fun', 'not done here yet, gl over there'],
+      stayTask: ['gonna stay, still need a few here. gl!', 'i still need the rest of these, staying. gl', 'cant leave yet, not done with this one. ty tho', 'ill keep at it here, gl!', 'still short a few, gonna stay'],
+      stayHigh: ['too high for me there, gl!', 'id die in one hit there lol, staying', 'not my level yet, gl', 'way over my level, ill stay here', 'maybe in a few levels, gl!'],
+      stayLow: ['nothing left for me there, gl!', 'done with that place, gonna stay', 'its all grey for me there, cya', 'outleveled that one, ty for the group', 'already finished everything there, gl'],
+      stayFar: ['thats too far for me, gl!', 'long walk, ill stay here. cya', 'im staying in this zone for now, ty!', 'got too much to do around here, gl', 'gonna stick around here, have fun', 'not going that far today, cya'],
+      stayBoat: ['not crossing over today, gl!', 'ill stay on this side, cya', 'thats a long trip, staying here. gl', 'not going overseas rn, ty for the group', 'im good on this side, have fun over there'],
     };
     return B.voiced(bot, cpick(T[kind] || ['...']));
   };
