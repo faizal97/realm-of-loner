@@ -19,9 +19,9 @@ function keyWorld(o = {}) {
   const win = Object.assign({}, o.window);
   const slots = o.slots || ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
   const block = cut('  const KEYS_KEY = ', "  document.addEventListener('keydown', onKey);");
-  const api = new Function('ui', 'G', 'els', 'barSlots', 'pressAbility', 'toast', 'renderBar', 'window', 'CS', 'localStorage', 'setTimeout',
+  const api = new Function('ui', 'G', 'els', 'barSlots', 'pressAbility', 'toast', 'renderBar', 'window', 'CS', 'localStorage', 'setTimeout', 'app',
     block + '; return { onKey, keyBinds, keyLabel, slotKey, capture: (v) => { keyCapture = v; }, waiting: () => keyCapture };')(
-    ui, G, els, () => slots, (id) => pressed.push(id), (t) => toasts.push(t), () => {}, win, win.CS, ls, () => 0);
+    ui, G, els, () => slots, (id) => pressed.push(id), (t) => toasts.push(t), () => {}, win, win.CS, ls, () => 0, { querySelector: (q) => (o.over === q ? {} : null) });
   const ev = (code, x = {}) => { const e = Object.assign({ code, key: x.key != null ? x.key : code.replace(/^(Digit|Key)/, ''), target: x.target || null, prevented: false, preventDefault() { this.prevented = true; } }, x); api.onKey(e); return e; };
   return { api, ui, G, els, ev, pressed, toasts, store, slots };
 }
@@ -46,6 +46,7 @@ test('keys never fire while typing, with a modifier held, on a held-down repeat,
   { const w = keyWorld({ G: { paused: true } }); w.ev('Digit1'); assert.deepStrictEqual(w.pressed, [], 'paused (a movie waiting on its song)'); }
   { const w = keyWorld({ G: { S: null } }); w.ev('Digit1'); assert.deepStrictEqual(w.pressed, [], 'no character'); }
   { const w = keyWorld(); w.els.bar.isConnected = false; w.ev('Digit1'); assert.deepStrictEqual(w.pressed, [], 'no bar on screen'); }
+  { const w = keyWorld({ over: '.snow-arena' }); w.ev('Digit1'); assert.deepStrictEqual(w.pressed, [], 'the snowball brawl covers the bar (#578)'); }
 });
 
 test('Set key: a key already on another slot moves, Backspace clears, Escape cancels, a lone Shift or Enter is not taken', () => {

@@ -2219,7 +2219,7 @@
       try { localStorage.setItem(KEYS_USED, '1'); } catch (x) { }
       toast(was != null ? `Key ${label} moved to ${name}.` : `${name}: key ${label}.`); renderBar(); return ui.sheetFn && ui.sheetFn();
     }
-    if (e.repeat || !G.S || !G.S.player || ui.dialog || ui.sheet || G.paused || (window.CS && CS.playing)) return;
+    if (e.repeat || !G.S || !G.S.player || ui.dialog || ui.sheet || G.paused || (window.CS && CS.playing) || app.querySelector('.snow-arena')) return; // the brawl covers the bar (#578)
     if (!els.bar || !els.bar.isConnected || !e.code) return; /* a key with no code never fires a slot (#591) */
     const code = keyCode(e), binds = keyBinds(), slot = Object.keys(binds).find((k) => binds[k].c === code);
     if (slot == null) return;
