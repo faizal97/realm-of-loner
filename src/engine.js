@@ -365,6 +365,7 @@
     const aa = alive(C.allies);
     const pick = aa[rint(0, aa.length - 1)];
     if (pick) { e.threat[pick.uid] = 1; e.target = pick.uid; }
+    ev(C, { type: 'join', uid: e.uid }); // the screen draws it at once, whoever called it in
   };
 
   E.addAlly = function (C, a) {

@@ -2044,7 +2044,6 @@
     const u = E.mobUnit(o.key, o.level, { hp: G.PACK.hp, dmg: G.PACK.dmg }); u.inst = o; u.packXp = G.PACK.xp;
     E.addEnemy(C, u); C.opts.killOrder = 'spread';
     G.lessonDo('pull');
-    C.events.push({ type: 'join', uid: u.uid });
     if (!G.S.flags.packSeen) { G.S.flags.packSeen = true; info('Added enemies are weaker and give less XP.'); }
     G.emitChange();
   };
@@ -5623,7 +5622,7 @@
         if (C.kind === 'run') applyBossPlan(C);
         if (C.addAt && C.t >= C.addAt.t) {
           const L = C.addAt.inst.level; const mu = E.mobUnit(C.addAt.inst.key, L, L < G.SOCIAL.until ? { hp: 1, dmg: G.SOCIAL.lowDmg } : null); mu.inst = C.addAt.inst;
-          E.addEnemy(C, mu); C.addAt = null; C.events.push({ type: 'join', uid: mu.uid }); // the fight list swaps its "joins in" row for the creature (#122)
+          E.addEnemy(C, mu); C.addAt = null; // E.addEnemy tells the screen: the fight list swaps its "joins in" row for the creature (#122)
           B.post(S, 'combat', null, `${mu.name} joins the fight!`);
         }
         if (C.kind === 'solo' && !C.wandererTried && C.t >= 3) G.wandererCheck(C);

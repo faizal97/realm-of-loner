@@ -936,7 +936,7 @@
         else if (e.type === 'die' && C.units[e.uid] && C.units[e.uid].kind === 'player' && C.over !== 'win') S_.play('death'); // a kill in the same moment wins the fight and you live (#121): no death sound
       }
       if (e.type === 'queueFail' && src && src.kind === 'player' && e.why !== E.GCD_WHY) { toast(e.why); if (S_) S_.play('error', { gap: 0.4, vol: 0.6 }); } // a queued spell that can't go when its turn comes (#249)
-      if (e.type === 'join') redraw = true; // a social add arrived: it takes the place of its "joins in" row (#122)
+      if (e.type === 'join') redraw = true; // an enemy arrived, a social add (it takes the place of its "joins in" row, #122) or one a boss called in
       // bosses (v10.8): a low gong before a special or a call for help, a roar when they frenzy
       if (S_ && e.type === 'emote' && C.units[e.uid] && C.units[e.uid].boss && C.units[e.uid].side === 'enemy') S_.play('warn', { gap: 1.2, vol: 0.7 });
       if (S_ && e.type === 'fx' && e.kind === 'enrage') S_.play('enrage', { gap: 1, vol: 0.8 });
